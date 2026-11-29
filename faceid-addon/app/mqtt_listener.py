@@ -582,17 +582,19 @@ class EventProcessor:
             # "kein Gesicht" zu verbuchen verwirft ein Ereignis wegen einer Datei,
             # die es Sekunden spaeter gibt — gemessen rund jeder vierte Scan.
             tries = st.get("clip_retries", 0) + 1
-            st["clip_retries"] = tries
             if tries <= self.clip_retries_max:
                 # Reihenfolge zaehlt: der Finalizer liest st aus einem anderen Thread.
-                # Erst den Zeitpunkt setzen, dann das Einreihen wieder erlauben — sonst
-                # saehe er kurz "darf einreihen" mit dem alten (abgelaufenen) Zeitpunkt.
+                # Erst den Zeitpunkt, dann den Zaehler, zuletzt das Einreihen wieder
+                # erlauben — so sieht er nie einen Zaehler oder "darf einreihen" mit
+                # fehlendem oder altem (abgelaufenem) Zeitpunkt.
                 st["clip_retry_after"] = time.time() + self.clip_retry_secs
+                st["clip_retries"] = tries
                 st["clip_tried"] = False               # erneut einreihen erlauben
                 log.info("event %s (%s): recording not ready yet, retry %d/%d in %ds",
                          eid, st["camera"], tries, self.clip_retries_max,
                          int(self.clip_retry_secs))
             else:
+                st["clip_retries"] = tries
                 log.info("event %s (%s): recording still not available after %d tries",
                          eid, st["camera"], tries)
             return
@@ -638,7 +640,7 @@ class EventProcessor:
                 # Ereignis bis dahin behalten. Ohne diese Zeile verwarf der naechste
                 # Durchlauf es nach 5 s, und der Versuch in 10 s lief nie.
                 if (st.get("clip_retries") and not st.get("clip_tried")
-                        and now < st.get("clip_retry_after", 0) and not expired):
+                        and now < st.get("clip_retry_after", float("inf")) and not expired):
                     continue
                 if st.get("clip_pending"):
                     if now - st.get("clip_since", now) < 300:
