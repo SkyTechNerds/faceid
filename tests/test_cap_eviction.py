@@ -81,6 +81,13 @@ class CapEvictionTests(unittest.TestCase):
             self.assertTrue(np.allclose(emb[-1], self.junk), "the new photo must stay")
             self.assertEqual(len(g.trimmed(slug)), 1)
 
+    def test_logged_value_is_the_mean_similarity_to_all_other_photos(self):
+        # _trimmed/log.json has always stored that under "mean_sim"; keep it comparable.
+        emb = np.stack(self.day[:6] + self.night[:2] + [self.junk])
+        drop, mean_sim = Gallery._most_isolated(emb)
+        others = np.delete(emb, drop, axis=0)
+        self.assertAlmostEqual(mean_sim, float((others @ emb[drop]).mean()), places=5)
+
     def test_helper_refuses_a_single_photo(self):
         with self.assertRaises(ValueError):
             Gallery._most_isolated(np.stack(self.day[:1]))

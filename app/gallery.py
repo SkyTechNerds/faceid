@@ -168,7 +168,12 @@ class Gallery:
 
     @staticmethod
     def _most_isolated(emb: "np.ndarray", k: int = 5, keep_last: bool = False) -> tuple[int, float]:
-        """Welches Foto geht, wenn die Obergrenze ueberschritten ist? -> (index, wert).
+        """Welches Foto geht, wenn die Obergrenze ueberschritten ist? -> (index, mean_sim).
+
+        ``mean_sim`` ist die mittlere Aehnlichkeit des gewaehlten Fotos zu ALLEN uebrigen
+        — dieselbe Groesse, die ``_trimmed/log.json`` schon immer unter diesem Namen
+        fuehrt. Ausgewaehlt wird nach den naechsten Nachbarn, protokolliert wird das
+        Mittel, damit alte und neue Eintraege vergleichbar bleiben.
 
         Das Foto, das seinen ``k`` naechsten Nachbarn am wenigsten aehnelt — also das,
         dem in der eigenen Galerie nichts gleicht. Bis 0.30.2 ging stattdessen das Foto
@@ -199,7 +204,8 @@ class Gallery:
         drop = int(order[0])
         if keep_last and drop == n - 1:
             drop = int(order[1])
-        return drop, float(near[drop])
+        mean_sim = float((sims[drop].sum() + 1.0) / (n - 1))    # +1: Diagonale war -1
+        return drop, mean_sim
 
     def _trimmed_dir(self, slug: str) -> Path:
         d = self.persons_dir / slug / "_trimmed"
@@ -679,8 +685,8 @@ class Gallery:
                 # Das am staerksten isolierte Foto aussortieren (s. _most_isolated). Nicht
                 # löschen, sondern nach _trimmed/ verschieben, damit der User in der UI
                 # sieht WAS ging und es zurückholen kann.
-                drop, near = self._most_isolated(entry["emb"], keep_last=True)
-                self._trim_face(slug, entry["files"][drop], entry["emb"][drop], near)
+                drop, mean_sim = self._most_isolated(entry["emb"], keep_last=True)
+                self._trim_face(slug, entry["files"][drop], entry["emb"][drop], mean_sim)
                 entry.get("sources", {}).pop(entry["files"][drop], None)
                 entry["files"].pop(drop)
                 entry["emb"] = np.delete(entry["emb"], drop, axis=0)
@@ -696,8 +702,8 @@ class Gallery:
         with self._lock:
             for slug, entry in self._cache.items():
                 while len(entry["files"]) > self.max_per_person:
-                    drop, near = self._most_isolated(entry["emb"])
-                    self._trim_face(slug, entry["files"][drop], entry["emb"][drop], near)
+                    drop, mean_sim = self._most_isolated(entry["emb"])
+                    self._trim_face(slug, entry["files"][drop], entry["emb"][drop], mean_sim)
                     entry.get("sources", {}).pop(entry["files"][drop], None)
                     entry["files"].pop(drop)
                     entry["emb"] = np.delete(entry["emb"], drop, axis=0)
