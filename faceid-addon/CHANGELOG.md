@@ -3,6 +3,17 @@
 All notable changes to FaceID. The Home Assistant app shows this file in the
 update dialog; standalone users can watch GitHub releases.
 
+## 0.30.3 — 2026-11-29
+
+- **Fix: the recording fallback never retried when the clip was not ready yet.** Frigate
+  finishes an event's clip a few seconds after the event ends. FaceID logged
+  `recording not ready yet, retry 1/3 in 10s`, but the next cleanup pass (5 s later)
+  closed the event, so the retry never ran and the event ended without a recording scan.
+  On one instance this hit 359 of 484 recording scans in 14 days; where the scan did run,
+  it found a usable face in about half of the events. The event is now kept until the
+  retry is due. If your log shows `retry 1/3` but never `retry 2/3` or
+  `the recording has a face the snapshot missed` afterwards, you were affected.
+
 ## 0.30.2 — 2026-11-27
 
 - **Fix: the add-on kept resetting `frigate_url` to the `192.168.1.10` default.** On a
