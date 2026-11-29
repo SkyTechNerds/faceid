@@ -631,6 +631,12 @@ class EventProcessor:
                         continue
                     except queue.Full:
                         log.info("event %s: clip queue full, skipping the recording scan", eid)
+                # Ein Wiederholversuch steht aus (Clip war noch nicht abrufbar): das
+                # Ereignis bis dahin behalten. Ohne diese Zeile verwarf der naechste
+                # Durchlauf es nach 5 s, und der Versuch in 10 s lief nie.
+                if (st.get("clip_retries") and not st.get("clip_tried")
+                        and now < st.get("clip_retry_after", 0) and not expired):
+                    continue
                 if st.get("clip_pending"):
                     if now - st.get("clip_since", now) < 300:
                         continue      # laeuft noch
