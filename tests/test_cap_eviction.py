@@ -1,0 +1,90 @@
+"""Going over the photo limit must set aside the most isolated photo, not the most typical one."""
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+from app.gallery import Gallery
+
+
+def _unit(v):
+    v = np.asarray(v, dtype=np.float32)
+    return v / np.linalg.norm(v)
+
+
+def _cluster(axis, n, seed, spread=0.25):
+    """n embeddings scattered around one coordinate axis (one 'look' of a person)."""
+    rng = np.random.default_rng(seed)
+    base = np.zeros(512, dtype=np.float32)
+    base[axis] = 1.0
+    return [_unit(base + spread * rng.normal(size=512).astype(np.float32) / np.sqrt(512))
+            for _ in range(n)]
+
+
+IMG = np.zeros((112, 112, 3), dtype=np.uint8)
+
+
+def _gallery(tmp, cap):
+    g = Gallery(Path(tmp), max_per_person=cap)
+    g.self_outlier_ratio = 0            # isolate the cap rule from the outlier check
+    return g
+
+
+class CapEvictionTests(unittest.TestCase):
+    def setUp(self):
+        self.day = _cluster(0, 8, seed=1)        # the usual look
+        self.night = _cluster(1, 6, seed=2)      # a second look, fewer photos
+        junk = np.zeros(512, dtype=np.float32)
+        junk[2] = 1.0
+        self.junk = junk                         # resembles nothing else
+
+    def _files_for(self, g, slug, embs):
+        entry = g._cache[slug]
+        return {entry["files"][i] for i, e in enumerate(entry["emb"])
+                if any(np.allclose(e, x) for x in embs)}
+
+    def test_add_face_sets_aside_the_isolated_photo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            g = _gallery(tmp, cap=14)
+            slug = g.create_person("Mara")
+            g.add_face(slug, IMG, self.junk)
+            for e in self.day[:7] + self.night:
+                g.add_face(slug, IMG, e)
+            self.assertEqual(len(g._cache[slug]["files"]), 14)
+
+            g.add_face(slug, IMG, self.day[7])   # one over the limit
+
+            emb = g._cache[slug]["emb"]
+            self.assertEqual(len(emb), 14)
+            self.assertFalse(any(np.allclose(e, self.junk) for e in emb),
+                             "the photo that resembles nothing else must go first")
+            self.assertEqual(len(self._files_for(g, slug, self.day)), 8,
+                             "typical photos must not be evicted")
+            self.assertEqual(len(self._files_for(g, slug, self.night)), 6,
+                             "a second look with enough photos must survive")
+            self.assertEqual(len(g.trimmed(slug)), 1)
+
+    def test_enforce_cap_all_uses_the_same_rule(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            g = _gallery(tmp, cap=0)
+            slug = g.create_person("Mara")
+            for e in self.day + [self.junk] + self.night:
+                g.add_face(slug, IMG, e)
+            g.max_per_person = 14
+            self.assertEqual(g.enforce_cap_all(), 1)
+            emb = g._cache[slug]["emb"]
+            self.assertFalse(any(np.allclose(e, self.junk) for e in emb))
+            self.assertEqual(len(emb), 14)
+
+    def test_small_gallery_does_not_crash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            g = _gallery(tmp, cap=2)
+            slug = g.create_person("Mara")
+            for e in self.day[:3]:
+                g.add_face(slug, IMG, e)
+            self.assertEqual(len(g._cache[slug]["files"]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

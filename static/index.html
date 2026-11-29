@@ -530,7 +530,7 @@ main a:not(.b):not(.classic-link):hover,dialog a:not(.b):hover{text-decoration-t
   .dirty{border-radius:22px}
 }
 </style>
-<script defer src="assets/i18n-ru.js?v=ru11"></script>
+<script defer src="assets/i18n-ru.js?v=ru12"></script>
 </head>
 <body>
 <header><div class="hd">
@@ -745,7 +745,7 @@ function pileHtml(s,i){
   const files=order(s),rec=recent[s]||[];
   const fan=[0,1,2].map(k=>{const r=rec[2-k],f=files[k]||files[0];const src=r||(f?personImg(s,f):null);return `<span class="${landed===s&&k===2?'land':''}">${src?img(src):avatar(s)}</span>`}).join('');
   const p=persons[s];
-  return `<button class="pile ${sel.size?'armed':''}" data-pile="${esc(s)}" aria-label="Move to ${esc(p.name)}, key ${i+1}"${full(s)?` data-tip="${maxFaces} photos — the limit" data-tipsub="new faces replace the most similar photo, so angles stay varied"`:''}>
+  return `<button class="pile ${sel.size?'armed':''}" data-pile="${esc(s)}" aria-label="Move to ${esc(p.name)}, key ${i+1}"${full(s)?` data-tip="${maxFaces} photos — the limit" data-tipsub="new faces replace the photo that least resembles the others"`:''}>
     <span class="fan">${fan}</span><span><span class="nm">${esc(p.name)}</span><span class="mt">${countText(s)}</span></span><span class="key">${i+1}</span></button>`;
 }
 let railIO;
@@ -1005,7 +1005,7 @@ async function renderSettings(){
   if(setTab==='matching'){
     body=`<h2>Matching</h2><p class="intro">When a face counts as someone, and when FaceID only suggests.</p>`+
     Object.keys(TH).map(k=>{const [lo,hi]=cfg.ranges[k];return `<div class="srow"><label for="t-${k}">${TH[k][0]}</label><div class="ctl"><span class="rng">${lo}</span><input type="range" id="t-${k}" data-k="${k}" min="${lo}" max="${hi}" step="0.01" value="${val(k)}"><span class="rng">${hi}</span><span class="val" id="v-${k}">${(+val(k)).toFixed(2)}</span></div><div class="help">${TH[k][1]}</div></div>`}).join('')+
-    num('max_faces_per_person','Max photos per person',val('max_faces_per_person'),5,100,'Above this, the photo most similar to the rest is set aside so different angles stay. Lowering it trims everyone now.')+
+    num('max_faces_per_person','Max photos per person',val('max_faces_per_person'),5,100,'Above this, the photo least similar to its closest matches is set aside, so typical photos stay. Lowering it trims everyone now.')+
     num('match_top_k','Photos averaged per match',val('match_top_k'),1,10,'A score is the mean of this many best-fitting reference photos. Higher resists a single lucky photo, but drags down people whose photos cover many angles.')+
     num('min_face_px','Smallest face to recognise',val('min_face_px'),16,200,'If the log keeps saying “largest face NNpx &lt; min_face_px”, this is the limit. Below about 40 px recognition gets unreliable.',1,'px')+
     (folder?'':num('max_attempts','Attempts per event',val('max_attempts'),1,20,'FaceID retries while an event runs to catch the moment the face is largest. Costs a little CPU per event.'))+

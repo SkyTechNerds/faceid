@@ -14,6 +14,18 @@ update dialog; standalone users can watch GitHub releases.
   retry is due. If your log shows `retry 1/3` but never `retry 2/3` or
   `the recording has a face the snapshot missed` afterwards, you were affected.
 
+- **Fix: a full gallery lost its most typical photos.** Going over the per-person photo
+  limit set aside the photo with the highest average similarity to all the others, meant
+  as "the most redundant one". That photo is the person's most typical face, so every
+  photo assigned to a full gallery removed the centre and kept the fringe — recognition
+  got worse the more photos were assigned. FaceID now sets aside the photo that is least
+  similar to its five closest matches, i.e. the one nothing else resembles. Replayed on
+  a real gallery at a limit of 60: 36 of 536 stored faces recognised with the old rule,
+  112 with the new one, 133 without any limit; night-time recognition unchanged. Photos
+  already set aside are not brought back automatically: restore them from the person
+  card, or from a backup if they are older than the last `trimmed_keep` entries. See
+  [docs/trimming.md](docs/trimming.md).
+
 ## 0.30.2 — 2026-11-27
 
 - **Fix: the add-on kept resetting `frigate_url` to the `192.168.1.10` default.** On a

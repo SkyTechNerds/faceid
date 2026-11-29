@@ -1,10 +1,10 @@
 # Photo trimming — how FaceID keeps a gallery healthy
 
-> **TL;DR** — Recognition quality depends on *diverse* reference photos, not *many*.
-> When a person goes over the photo limit, FaceID sets aside the photo that is **most
-> similar to all the others** (the most redundant one), so unusual angles are always
-> kept. Nothing is deleted silently — set-aside photos stay visible on the person card
-> and can be restored with one click.
+> **TL;DR** — When a person goes over the photo limit, FaceID sets aside the photo
+> that is **least similar to its closest matches** — the one nothing else in that
+> person's gallery resembles. Typical photos and any second look with several photos
+> (night, glasses) stay. Nothing is deleted silently — set-aside photos stay visible on
+> the person card and can be restored with one click.
 
 ## Why a limit at all?
 
@@ -19,26 +19,42 @@ against. More points is **not** automatically better:
   shot could fill.
 
 So FaceID bounds each person to a photo cap (default **40**, adjustable in **Settings →
-Max photos per person**) and spends that budget on *variety*.
+Max photos per person**) and spends that budget on photos that actually get matched.
 
 ## What gets trimmed, and why that's the right one
 
-When adding a photo would push a person over the cap, FaceID computes, for every photo,
-how similar it is to all the others of that person, and sets aside the one with the
-**highest average similarity** — i.e. the most redundant.
+When adding a photo would push a person over the cap, FaceID looks at every photo's
+**five closest matches** within that person's gallery and sets aside the photo whose
+closest matches are the weakest — the most isolated one.
 
-Concretely (real numbers from a test gallery, similarity 0 = unique … 1 = identical):
-
-| Photo | avg. similarity | fate |
+| Photo | what its closest matches look like | fate |
 |---|---|---|
-| rare side angle | 0.04 | **kept** (very different from the rest) |
-| unusual lighting | 0.05 | **kept** |
-| another front shot | 0.34 | **set aside first** (redundant) |
-| yet another front shot | 0.34 | set aside next |
+| typical daylight shot | many near neighbours | **kept** |
+| night / infrared shot, one of several | the other night shots | **kept** |
+| back of the head, blown-out frame, a one-off | nothing close | **set aside first** |
 
-The effect: your 30th near-identical front photo is the first to go, while the one good
-profile shot is protected. This is exactly what you want for recognizing someone from
-different viewpoints.
+### Why not "the most redundant one"? (changed in 0.30.3)
+
+Up to 0.30.2 the rule was the opposite: set aside the photo with the **highest average
+similarity** to all the others, on the idea that it was a duplicate. Measured on a real
+gallery, that photo is not a duplicate but the person's most *typical* face. Every photo
+added to a full gallery removed the centre and kept the fringe, and recognition faded
+the more diligently photos were assigned:
+
+| Rule, cap 60 | stored faces recognised (of 536) | of those at night (of 109) |
+|---|---|---|
+| highest average similarity (old) | 36 | 11 |
+| lowest average similarity | 105 | 5 |
+| **weakest five closest matches (now)** | **112** | **11** |
+| no cap at all | 133 | — |
+
+Plain "lowest average" also works for daylight, but it treats a whole second look as
+outliers and halved night-time recognition. Looking only at the closest matches keeps a
+second look alive as long as it has a handful of photos.
+
+If your gallery has been full for a while, the centre may already be gone — the cohesion
+of two full galleries here had dropped from 0.24 to 0.11. Photos still listed under
+`✂︎ SET ASIDE` can be restored; older ones only from a backup.
 
 There's a second safety net on the way *in*: a genuinely new photo is only stored if it
 adds something — a near-duplicate of one you already have is skipped before it's ever
@@ -205,7 +221,8 @@ assigning or uploading. Walking past the camera costs nothing in storage.
 
 - Similarity is cosine similarity between L2-normalized ArcFace embeddings — the same
   512-dimensional face vectors used for recognition itself.
-- "Most redundant" = highest mean cosine similarity to the person's other embeddings.
+- "Most isolated" = lowest mean cosine similarity to a photo's five nearest neighbours
+  among the person's other embeddings.
 - Set-aside photos and their embeddings live in `data/persons/<slug>/_trimmed/`
   (`log.json` records the reason, timestamp and similarity), so a restore is exact — the
   original embedding is put back, not recomputed.
