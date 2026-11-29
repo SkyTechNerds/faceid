@@ -584,8 +584,11 @@ class EventProcessor:
             tries = st.get("clip_retries", 0) + 1
             st["clip_retries"] = tries
             if tries <= self.clip_retries_max:
-                st["clip_tried"] = False               # erneut einreihen erlauben
+                # Reihenfolge zaehlt: der Finalizer liest st aus einem anderen Thread.
+                # Erst den Zeitpunkt setzen, dann das Einreihen wieder erlauben — sonst
+                # saehe er kurz "darf einreihen" mit dem alten (abgelaufenen) Zeitpunkt.
                 st["clip_retry_after"] = time.time() + self.clip_retry_secs
+                st["clip_tried"] = False               # erneut einreihen erlauben
                 log.info("event %s (%s): recording not ready yet, retry %d/%d in %ds",
                          eid, st["camera"], tries, self.clip_retries_max,
                          int(self.clip_retry_secs))
