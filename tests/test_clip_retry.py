@@ -88,13 +88,13 @@ class ClipRetryTests(unittest.TestCase):
 
         class Spy(dict):
             def __setitem__(inner, key, value):
-                if key == "clip_tried" and value is False:
+                if key in ("clip_tried", "clip_retries") and value is not True:
                     seen.append(inner.get("clip_retry_after", 0) > time.time())
                 super().__setitem__(key, value)
 
         self.p.events["e1"] = Spy(self.p.events["e1"])
         self.scan()
-        self.assertEqual(seen, [True])
+        self.assertEqual(seen, [True, True])
 
     def test_event_is_closed_after_the_last_retry(self):
         for _ in range(4):                         # first scan + 3 retries
