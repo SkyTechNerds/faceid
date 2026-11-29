@@ -166,12 +166,53 @@ class Gallery:
             out.append(fn)
         return out, changed
 
+    @staticmethod
+    def _most_isolated(emb: "np.ndarray", k: int = 5, keep_last: bool = False) -> tuple[int, float]:
+        """Welches Foto geht, wenn die Obergrenze ueberschritten ist? -> (index, mean_sim).
+
+        ``mean_sim`` ist die mittlere Aehnlichkeit des gewaehlten Fotos zu ALLEN uebrigen
+        — dieselbe Groesse, die ``_trimmed/log.json`` schon immer unter diesem Namen
+        fuehrt. Ausgewaehlt wird nach den naechsten Nachbarn, protokolliert wird das
+        Mittel, damit alte und neue Eintraege vergleichbar bleiben.
+
+        Das Foto, das seinen ``k`` naechsten Nachbarn am wenigsten aehnelt — also das,
+        dem in der eigenen Galerie nichts gleicht. Bis 0.30.2 ging stattdessen das Foto
+        mit der HOECHSTEN mittleren Aehnlichkeit zu allen anderen, gedacht als Dublette.
+        Das ist aber das typischste Gesicht der Person: jedes neue Foto ueber der Grenze
+        entfernte die Mitte der Galerie, uebrig blieben die Randfaelle. Gemessen an einer
+        echten Galerie (Grenze 60, 536 gespeicherte Gesichter): 36 Treffer mit der alten
+        Regel, 106 mit dieser, 133 ganz ohne Grenze.
+
+        Naechste Nachbarn statt Mittel ueber alle: ein zweites Aussehen mit genug Fotos
+        (Infrarot bei Nacht, Brille) hat untereinander nahe Nachbarn und bleibt. Das
+        reine Mittel wuerde es als Ausreisser entfernen — gemessen halbierten sich damit
+        die Nachttreffer.
+
+        ``keep_last``: das zuletzt angehaengte Foto ist tabu. Ohne das traf die Regel in
+        der Nachrechnung bei jeder zweiten Verdraengung (58 von 114) genau das Foto, das
+        der Nutzer gerade zugeordnet hatte — die volle Galerie haette sich nie mehr
+        geaendert, ein neues Aussehen kaeme nie hinein. Kostet 6 der 112 Treffer.
+        """
+        n = len(emb)
+        if n < 2:
+            raise ValueError("need at least two photos to pick one to set aside")
+        sims = emb @ emb.T
+        np.fill_diagonal(sims, -1.0)
+        kk = max(1, min(k, n - 1))
+        near = np.sort(sims, axis=1)[:, -kk:].mean(axis=1)
+        order = np.argsort(near)
+        drop = int(order[0])
+        if keep_last and drop == n - 1:
+            drop = int(order[1])
+        mean_sim = float((sims[drop].sum() + 1.0) / (n - 1))    # +1: Diagonale war -1
+        return drop, mean_sim
+
     def _trimmed_dir(self, slug: str) -> Path:
         d = self.persons_dir / slug / "_trimmed"
         d.mkdir(exist_ok=True)
         return d
 
-    def _trim_face(self, slug: str, fname: str, emb, mean_sim: float, reason: str = "over the per-person photo limit — most similar to your other photos", partner: str = ""):
+    def _trim_face(self, slug: str, fname: str, emb, mean_sim: float, reason: str = "over the per-person photo limit — least similar to your other photos", partner: str = ""):
         td = self._trimmed_dir(slug)
         entry = self._cache.get(slug) or {}
         source = (entry.get("sources") or {}).get(fname)
@@ -641,14 +682,11 @@ class Gallery:
                          "(%.3f vs %.3f)", entry["name"], mean_sim, median)
                 return fname
             if self.max_per_person and len(entry["files"]) > self.max_per_person:
-                # redundanteste Referenz aussortieren (höchste mittlere Ähnlichkeit zu den
-                # übrigen = Dublette). Nicht löschen, sondern nach _trimmed/ verschieben,
-                # damit der User in der UI sieht WAS ging und es zurückholen kann.
-                sims = entry["emb"] @ entry["emb"].T
-                np.fill_diagonal(sims, 0.0)
-                mean_sim = sims.mean(axis=1)
-                drop = int(np.argmax(mean_sim))
-                self._trim_face(slug, entry["files"][drop], entry["emb"][drop], float(mean_sim[drop]))
+                # Das am staerksten isolierte Foto aussortieren (s. _most_isolated). Nicht
+                # löschen, sondern nach _trimmed/ verschieben, damit der User in der UI
+                # sieht WAS ging und es zurückholen kann.
+                drop, mean_sim = self._most_isolated(entry["emb"], keep_last=True)
+                self._trim_face(slug, entry["files"][drop], entry["emb"][drop], mean_sim)
                 entry.get("sources", {}).pop(entry["files"][drop], None)
                 entry["files"].pop(drop)
                 entry["emb"] = np.delete(entry["emb"], drop, axis=0)
@@ -664,11 +702,9 @@ class Gallery:
         with self._lock:
             for slug, entry in self._cache.items():
                 while len(entry["files"]) > self.max_per_person:
-                    sims = entry["emb"] @ entry["emb"].T
-                    np.fill_diagonal(sims, 0.0)
-                    ms = sims.mean(axis=1)
-                    drop = int(np.argmax(ms))
-                    self._trim_face(slug, entry["files"][drop], entry["emb"][drop], float(ms[drop]))
+                    drop, mean_sim = self._most_isolated(entry["emb"])
+                    self._trim_face(slug, entry["files"][drop], entry["emb"][drop], mean_sim)
+                    entry.get("sources", {}).pop(entry["files"][drop], None)
                     entry["files"].pop(drop)
                     entry["emb"] = np.delete(entry["emb"], drop, axis=0)
                     total += 1

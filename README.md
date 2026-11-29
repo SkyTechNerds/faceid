@@ -541,9 +541,10 @@ rather than large:
 - **New photos are only kept if they add something** — a near-duplicate of one you
   already have is skipped.
 - **A per-person cap** (default 40, adjustable in Settings) bounds how many references a
-  person keeps. When exceeded, FaceID sets aside the photo that is **most similar to all
-  the others** — i.e. the most redundant one — so a rare side/angle shot is preserved
-  while a 30th near-identical front shot is the first to go.
+  person keeps. When exceeded, FaceID sets aside the photo that is **least similar to
+  its closest matches** in that person's gallery — the one nothing else resembles. A
+  second look with several photos (night, glasses) has close matches of its own and
+  stays, and the photo you just added is never the one set aside. See [docs/trimming.md](docs/trimming.md) for why this replaced the older rule.
 - **Remove duplicates on demand**: even under the cap, near-identical photos add nothing.
   **Settings → Remove duplicates** finds both truly identical *images* (perceptual hash) and
   near-identical *faces* (embedding similarity) and sets them aside (live preview),
@@ -666,7 +667,7 @@ that matter most:
 | `match_threshold` (0.50) | raise if strangers get matched to known persons, lower if known persons end up in the review queue |
 | `cluster_eps` (0.55) | raise to merge unknown clusters more aggressively, lower if different people land in one cluster |
 | `match_top_k` (3) | a person's score is the mean of their top-k reference similarities — dampens photo-count bias (1 = raw max) |
-| `max_faces_per_person` (40) | soft cap; adding more drops the most redundant reference (0 = unlimited) |
+| `max_faces_per_person` (40) | soft cap; adding more sets aside the most isolated reference (0 = unlimited) |
 | `cross_risk_margin` (0.05) | a reference closer than `match_threshold` minus this to **another** person is set aside — such photos make two people confusable ([details](docs/trimming.md#references-that-make-two-people-confusable)); `-1` disables the check |
 | `self_outlier_ratio` (0.25) | a reference whose average similarity to the **same person's** other photos falls below this share of that person's median is set aside — such a photo holds almost no face information and attracts strangers ([details](docs/trimming.md#references-that-do-not-resemble-their-own-person)); needs ≥5 photos, `-1` disables |
 | `history_keep` (200) | how many published recognitions to keep in the **HISTORY** tab, each with the face image actually used and the embedding behind it — that is what makes the *was wrong* analysis possible; `0` disables it |
