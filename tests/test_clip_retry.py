@@ -80,6 +80,22 @@ class ClipRetryTests(unittest.TestCase):
         run_finalizer_once(self.p)                 # retry is due now
         self.assertEqual(self.p.clip_queue.get_nowait(), "e1")
 
+    def test_retry_time_is_set_before_requeueing_is_allowed(self):
+        # The finalizer reads the state from another thread: it must never see
+        # "may be queued again" together with a missing or stale retry time.
+        run_finalizer_once(self.p)
+        seen = []
+
+        class Spy(dict):
+            def __setitem__(inner, key, value):
+                if key == "clip_tried" and value is False:
+                    seen.append(inner.get("clip_retry_after", 0) > time.time())
+                super().__setitem__(key, value)
+
+        self.p.events["e1"] = Spy(self.p.events["e1"])
+        self.scan()
+        self.assertEqual(seen, [True])
+
     def test_event_is_closed_after_the_last_retry(self):
         for _ in range(4):                         # first scan + 3 retries
             run_finalizer_once(self.p)
