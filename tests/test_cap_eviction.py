@@ -103,6 +103,17 @@ class CapEvictionTests(unittest.TestCase):
             self.assertFalse(any(np.allclose(e, self.junk) for e in emb))
             self.assertEqual(len(emb), 14)
 
+    def test_enforce_cap_all_forgets_the_source_of_a_trimmed_photo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            g = _gallery(tmp, cap=0)
+            slug = g.create_person("Mara")
+            for e in self.day + [self.junk] + self.night:
+                g.add_face(slug, IMG, e, source={"camera": "front_door", "event_ts": 1.0})
+            g.max_per_person = 14
+            g.enforce_cap_all()
+            entry = g._cache[slug]
+            self.assertEqual(set(entry["sources"]), set(entry["files"]))
+
     def test_small_gallery_does_not_crash(self):
         with tempfile.TemporaryDirectory() as tmp:
             g = _gallery(tmp, cap=2)

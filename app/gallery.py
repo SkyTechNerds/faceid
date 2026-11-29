@@ -698,6 +698,7 @@ class Gallery:
                 while len(entry["files"]) > self.max_per_person:
                     drop, near = self._most_isolated(entry["emb"])
                     self._trim_face(slug, entry["files"][drop], entry["emb"][drop], near)
+                    entry.get("sources", {}).pop(entry["files"][drop], None)
                     entry["files"].pop(drop)
                     entry["emb"] = np.delete(entry["emb"], drop, axis=0)
                     total += 1
