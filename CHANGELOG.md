@@ -19,9 +19,10 @@ update dialog; standalone users can watch GitHub releases.
   as "the most redundant one". That photo is the person's most typical face, so every
   photo assigned to a full gallery removed the centre and kept the fringe — recognition
   got worse the more photos were assigned. FaceID now sets aside the photo that is least
-  similar to its five closest matches, i.e. the one nothing else resembles. Replayed on
-  a real gallery at a limit of 60: 36 of 536 stored faces recognised with the old rule,
-  112 with the new one, 133 without any limit; night-time recognition unchanged. Photos
+  similar to its five closest matches, i.e. the one nothing else resembles — but never
+  the photo you just assigned, so a full gallery can still take in a new look. Replayed
+  on a real gallery at a limit of 60: 36 of 536 stored faces recognised with the old
+  rule, 106 with the new one, 133 without any limit (at a limit of 100: 105 → 130). Photos
   already set aside are not brought back automatically: restore them from the person
   card, or from a backup if they are older than the last `trimmed_keep` entries. See
   [docs/trimming.md](docs/trimming.md).

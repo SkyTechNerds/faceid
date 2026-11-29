@@ -25,7 +25,9 @@ Max photos per person**) and spends that budget on photos that actually get matc
 
 When adding a photo would push a person over the cap, FaceID looks at every photo's
 **five closest matches** within that person's gallery and sets aside the photo whose
-closest matches are the weakest — the most isolated one.
+closest matches are the weakest — the most isolated one. The photo you just added is
+never the one that goes: it would otherwise be the first candidate every time you assign
+a new look, and a full gallery could never change again.
 
 | Photo | what its closest matches look like | fate |
 |---|---|---|
@@ -45,12 +47,17 @@ the more diligently photos were assigned:
 |---|---|---|
 | highest average similarity (old) | 36 | 11 |
 | lowest average similarity | 105 | 5 |
-| **weakest five closest matches (now)** | **112** | **11** |
+| weakest five closest matches | 112 | 11 |
+| **the same, never the photo just added (now)** | **106** | **7** |
 | no cap at all | 133 | — |
 
 Plain "lowest average" also works for daylight, but it treats a whole second look as
 outliers and halved night-time recognition. Looking only at the closest matches keeps a
 second look alive as long as it has a handful of photos.
+
+Sparing the photo just added costs a few hits at a tight limit (none at a limit of 100:
+130 either way). Without it, half of all evictions in the replay (58 of 114) hit the
+very photo that had just been assigned.
 
 If your gallery has been full for a while, the centre may already be gone — the cohesion
 of two full galleries here had dropped from 0.24 to 0.11. Photos still listed under

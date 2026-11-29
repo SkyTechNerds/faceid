@@ -544,7 +544,7 @@ rather than large:
   person keeps. When exceeded, FaceID sets aside the photo that is **least similar to
   its closest matches** in that person's gallery — the one nothing else resembles. A
   second look with several photos (night, glasses) has close matches of its own and
-  stays. See [docs/trimming.md](docs/trimming.md) for why this replaced the older rule.
+  stays, and the photo you just added is never the one set aside. See [docs/trimming.md](docs/trimming.md) for why this replaced the older rule.
 - **Remove duplicates on demand**: even under the cap, near-identical photos add nothing.
   **Settings → Remove duplicates** finds both truly identical *images* (perceptual hash) and
   near-identical *faces* (embedding similarity) and sets them aside (live preview),

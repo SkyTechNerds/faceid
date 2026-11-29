@@ -65,6 +65,32 @@ class CapEvictionTests(unittest.TestCase):
                              "a second look with enough photos must survive")
             self.assertEqual(len(g.trimmed(slug)), 1)
 
+    def test_the_photo_just_added_is_never_the_one_set_aside(self):
+        # Otherwise a full gallery could never take in a new look: its first photo is
+        # by definition the most isolated one.
+        with tempfile.TemporaryDirectory() as tmp:
+            g = _gallery(tmp, cap=14)
+            slug = g.create_person("Mara")
+            for e in self.day + self.night:
+                g.add_face(slug, IMG, e)
+
+            g.add_face(slug, IMG, self.junk)     # a brand-new look, over the limit
+
+            emb = g._cache[slug]["emb"]
+            self.assertEqual(len(emb), 14)
+            self.assertTrue(np.allclose(emb[-1], self.junk), "the new photo must stay")
+            self.assertEqual(len(g.trimmed(slug)), 1)
+
+    def test_helper_refuses_a_single_photo(self):
+        with self.assertRaises(ValueError):
+            Gallery._most_isolated(np.stack(self.day[:1]))
+
+    def test_keep_last_picks_the_next_most_isolated(self):
+        emb = np.stack(self.day[:6] + self.night[:2] + [self.junk])
+        self.assertEqual(Gallery._most_isolated(emb)[0], 8)
+        # day photos have five close matches, the two night photos only each other
+        self.assertIn(Gallery._most_isolated(emb, keep_last=True)[0], (6, 7))
+
     def test_enforce_cap_all_uses_the_same_rule(self):
         with tempfile.TemporaryDirectory() as tmp:
             g = _gallery(tmp, cap=0)

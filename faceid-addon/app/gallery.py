@@ -167,7 +167,7 @@ class Gallery:
         return out, changed
 
     @staticmethod
-    def _most_isolated(emb: "np.ndarray", k: int = 5) -> tuple[int, float]:
+    def _most_isolated(emb: "np.ndarray", k: int = 5, keep_last: bool = False) -> tuple[int, float]:
         """Welches Foto geht, wenn die Obergrenze ueberschritten ist? -> (index, wert).
 
         Das Foto, das seinen ``k`` naechsten Nachbarn am wenigsten aehnelt — also das,
@@ -176,19 +176,29 @@ class Gallery:
         Das ist aber das typischste Gesicht der Person: jedes neue Foto ueber der Grenze
         entfernte die Mitte der Galerie, uebrig blieben die Randfaelle. Gemessen an einer
         echten Galerie (Grenze 60, 536 gespeicherte Gesichter): 36 Treffer mit der alten
-        Regel, 112 mit dieser, 133 ganz ohne Grenze.
+        Regel, 106 mit dieser, 133 ganz ohne Grenze.
 
         Naechste Nachbarn statt Mittel ueber alle: ein zweites Aussehen mit genug Fotos
         (Infrarot bei Nacht, Brille) hat untereinander nahe Nachbarn und bleibt. Das
         reine Mittel wuerde es als Ausreisser entfernen — gemessen halbierten sich damit
         die Nachttreffer.
+
+        ``keep_last``: das zuletzt angehaengte Foto ist tabu. Ohne das traf die Regel in
+        der Nachrechnung bei jeder zweiten Verdraengung (58 von 114) genau das Foto, das
+        der Nutzer gerade zugeordnet hatte — die volle Galerie haette sich nie mehr
+        geaendert, ein neues Aussehen kaeme nie hinein. Kostet 6 der 112 Treffer.
         """
         n = len(emb)
+        if n < 2:
+            raise ValueError("need at least two photos to pick one to set aside")
         sims = emb @ emb.T
         np.fill_diagonal(sims, -1.0)
         kk = max(1, min(k, n - 1))
         near = np.sort(sims, axis=1)[:, -kk:].mean(axis=1)
-        drop = int(np.argmin(near))
+        order = np.argsort(near)
+        drop = int(order[0])
+        if keep_last and drop == n - 1:
+            drop = int(order[1])
         return drop, float(near[drop])
 
     def _trimmed_dir(self, slug: str) -> Path:
@@ -669,7 +679,7 @@ class Gallery:
                 # Das am staerksten isolierte Foto aussortieren (s. _most_isolated). Nicht
                 # löschen, sondern nach _trimmed/ verschieben, damit der User in der UI
                 # sieht WAS ging und es zurückholen kann.
-                drop, near = self._most_isolated(entry["emb"])
+                drop, near = self._most_isolated(entry["emb"], keep_last=True)
                 self._trim_face(slug, entry["files"][drop], entry["emb"][drop], near)
                 entry.get("sources", {}).pop(entry["files"][drop], None)
                 entry["files"].pop(drop)
