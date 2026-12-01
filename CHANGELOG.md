@@ -3,6 +3,13 @@
 All notable changes to FaceID. The Home Assistant app shows this file in the
 update dialog; standalone users can watch GitHub releases.
 
+## Unreleased
+
+- **Sort: faster initial load with large unknown queues.** The Sort board now loads
+  `GET /api/unknowns?cluster=0` (flat list, no DBSCAN). Unknown metas stay in an
+  in-memory cache between requests so hard refresh no longer re-reads every JSON and
+  re-clusters on each paint. Classic review still uses clustered `cluster=1` (default).
+
 ## 0.30.3 — 2026-11-29
 
 - **Fix: the recording fallback never retried when the clip was not ready yet.** Frigate

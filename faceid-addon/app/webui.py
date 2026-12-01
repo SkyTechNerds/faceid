@@ -300,16 +300,28 @@ def build_app(cfg, engine, gallery, processor, data_dir: Path, static_dir: Path)
         return {"added": added, "skipped": skipped}
 
     @app.get("/api/unknowns")
-    def unknowns():
-        clusters = gallery.unknown_clusters(eps=float(cfg["faceid"].get("cluster_eps", 0.45)))
+    def unknowns(cluster: int = 1):
+        """Unknown queue for review UIs.
+
+        ``cluster=1`` (default): DBSCAN groups for classic.html.
+        ``cluster=0``: flat list without DBSCAN — Sort board regroups by guess client-side.
+        """
         frigate_url = _frigate_url(cfg)
+
+        def _attach_full(u: dict) -> dict:
+            if u.pop("has_full", False):
+                u["full_url"] = f"data/unknowns/{u['id']}_full.jpg"
+            elif frigate_url and u.get("event_id"):
+                # Backfill-Bestand: Vollbild live aus Frigate (solange Event-Retention reicht)
+                u["full_url"] = f"{frigate_url}/api/events/{u['event_id']}/snapshot.jpg"
+            return u
+
+        if int(cluster) == 0:
+            return JSONResponse([_attach_full(u) for u in gallery.unknowns_ui()])
+        clusters = gallery.unknown_clusters(eps=float(cfg["faceid"].get("cluster_eps", 0.45)))
         for c in clusters:
             for u in c:
-                if u.pop("has_full", False):
-                    u["full_url"] = f"data/unknowns/{u['id']}_full.jpg"
-                elif frigate_url and u.get("event_id"):
-                    # Backfill-Bestand: Vollbild live aus Frigate (solange Event-Retention reicht)
-                    u["full_url"] = f"{frigate_url}/api/events/{u['event_id']}/snapshot.jpg"
+                _attach_full(u)
         return JSONResponse(clusters)
 
     @app.post("/api/unknowns/assign")

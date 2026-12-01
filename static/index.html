@@ -639,9 +639,15 @@ const faceById=id=>allFaces().find(u=>u.id===id);
 const slugOfGuess=u=>u.guess_top_slug&&persons[u.guess_top_slug]?u.guess_top_slug:Object.keys(persons).find(s=>persons[s].name===u.guess)||null;
 
 /* ================= loading ================= */
+function asClusters(u){
+  /* Sort uses clusters.flat(); flat /api/unknowns?cluster=0 is a list of faces. */
+  if(!Array.isArray(u))return [];
+  if(!u.length)return [];
+  return Array.isArray(u[0])?u:[u];
+}
 async function loadAll(){
-  const [p,u,h,hist,st]=await Promise.all([api('api/persons'),api('api/unknowns'),api('api/health').catch(()=>null),api('api/history?limit=300').catch(()=>({items:[]})),maxFaces?null:api('api/settings').catch(()=>null)]);
-  persons=p;clusters=u;setHealth(h);if(st)maxFaces=st.max_faces_per_person||0;
+  const [p,u,h,hist,st]=await Promise.all([api('api/persons'),api('api/unknowns?cluster=0'),api('api/health').catch(()=>null),api('api/history?limit=300').catch(()=>({items:[]})),maxFaces?null:api('api/settings').catch(()=>null)]);
+  persons=p;clusters=asClusters(u);setHealth(h);if(st)maxFaces=st.max_faces_per_person||0;
   lastSeen={};for(const it of hist.items||[]){if(it.person&&it.person!=='unknown'&&(!lastSeen[it.person]||it.ts>lastSeen[it.person].ts))lastSeen[it.person]={ts:it.ts,cam:it.camera}}
   const ids=new Set(allFaces().map(u=>u.id));sel.forEach(id=>{if(!ids.has(id))sel.delete(id)});
 }
@@ -652,7 +658,7 @@ function setHealth(h){
 }
 setInterval(async()=>{ /* keep counts fresh; reload the queue when it changed and nobody is mid-selection */
   const h=await api('api/health').catch(()=>null),before=health?.queue;setHealth(h);
-  if(h&&view==='sort'&&!sel.size&&!busy&&h.queue!==before){clusters=await api('api/unknowns').catch(()=>clusters);render()}
+  if(h&&view==='sort'&&!sel.size&&!busy&&h.queue!==before){clusters=asClusters(await api('api/unknowns?cluster=0').catch(()=>clusters));render()}
 },12000);
 
 /* ================= render + routing ================= */
