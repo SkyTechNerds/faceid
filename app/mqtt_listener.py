@@ -20,6 +20,7 @@ import requests
 
 from .engine import FaceEngine, crop_face, reject_reason
 from .hires import find_face_in_clip, upgrade_face
+from .quality import quality_meta
 
 log = logging.getLogger("faceid.mqtt")
 
@@ -437,6 +438,8 @@ class EventProcessor:
             prev = st.get("best_unknown")
             if prev is None or face.det_score > prev["det_score"]:
                 bu = {"crop": crop, "emb": emb, "det_score": float(face.det_score),
+                      "face_w": int(face.bbox[2] - face.bbox[0]),
+                      "face_h": int(face.bbox[3] - face.bbox[1]),
                       "guess": name, "guess_score": float(score), "full": img,
                       # aus der Aufnahme ist bereits das schaerfste Bild —
                       # ein zweiter Durchgang durch hires waere derselbe Clip
@@ -467,6 +470,8 @@ class EventProcessor:
         uid = None
         if st["best_person"] is None and st["best_unknown"] is not None:
             u = st["best_unknown"]
+            q = quality_meta(u["crop"], det_score=u.get("det_score"),
+                             face_w=u.get("face_w"), face_h=u.get("face_h"))
             uid = self.gallery.save_unknown(
                 u["crop"], u["emb"],
                 {k: v for k, v in {
@@ -475,6 +480,7 @@ class EventProcessor:
                  "guess_score": round(u["guess_score"], 3),
                  "guess_top_photo": u.get("guess_top_photo"),
                  "guess_top_slug": u.get("guess_top_slug"),
+                 **q,
                 }.items() if k not in ("guess_top_photo", "guess_top_slug") or v},
                 full_bgr=u.get("full"),
             )
@@ -664,8 +670,13 @@ class EventProcessor:
                             new_w = int(face.bbox[2] - face.bbox[0])
                             if new_w > old_w:
                                 crop, emb, full = crop_face(img, face.bbox), face.normed_embedding, img
+                                u["det_score"] = float(face.det_score)
+                                u["face_w"] = new_w
+                                u["face_h"] = int(face.bbox[3] - face.bbox[1])
                                 log.info("event %s: sharper reference from the recording (%dpx instead of %dpx)",
                                          eid, new_w, old_w)
+                    q = quality_meta(crop, det_score=u.get("det_score"),
+                                     face_w=u.get("face_w"), face_h=u.get("face_h"))
                     uid = self.gallery.save_unknown(
                         crop, emb,
                         {"camera": st["camera"], "event_id": eid,
@@ -674,6 +685,7 @@ class EventProcessor:
                          "guess": u["guess"], "guess_score": round(u["guess_score"], 3),
                          "guess_top_photo": u.get("guess_top_photo"),
                          "guess_top_slug": u.get("guess_top_slug"),
+                         **q,
                          }.items() if k not in ("guess_top_photo", "guess_top_slug") or v}},
                         full_bgr=full,
                     )

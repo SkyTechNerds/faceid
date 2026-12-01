@@ -1294,6 +1294,66 @@ class Gallery:
                     self._refresh_thread = None
                     return
 
+    def quality_backfill(self, engine=None, redetect: bool = False,
+                         limit: int = 0) -> dict:
+        """Fill blur_var (and optionally det/bbox) on legacy unknown JSON rows.
+
+        Without ``redetect``, face_w/face_h fall back to the JPEG min side as a
+        *proxy* when bbox fields are missing (crop includes margin). Blur is
+        always measured on the stored crop JPEG.
+        """
+        from .quality import blur_var, quality_meta
+
+        updated = scanned = 0
+        redetected = 0
+        for jf in sorted(self.unknown_dir.glob("*.json"), reverse=True):
+            if limit and scanned >= int(limit):
+                break
+            scanned += 1
+            try:
+                meta = json.loads(jf.read_text())
+            except (json.JSONDecodeError, OSError):
+                continue
+            img_f = self.unknown_dir / f"{jf.stem}.jpg"
+            crop = cv2.imread(str(img_f))
+            if crop is None:
+                continue
+            changed = False
+            if "blur_var" not in meta:
+                meta["blur_var"] = round(blur_var(crop), 1)
+                changed = True
+            if redetect and engine is not None and (
+                    "det_score" not in meta or "face_w" not in meta or "face_h" not in meta):
+                full_f = self.unknown_dir / f"{jf.stem}_full.jpg"
+                src = cv2.imread(str(full_f)) if full_f.exists() else crop
+                try:
+                    faces = engine.faces(src) if src is not None else []
+                except Exception:
+                    faces = []
+                face = None
+                if faces:
+                    from .engine import FaceEngine
+                    face = FaceEngine.best_face(faces, min_px=16, min_det=0.3)
+                if face is not None:
+                    meta.update(quality_meta(crop, face=face))
+                    changed = True
+                    redetected += 1
+                elif "face_w" not in meta or "face_h" not in meta:
+                    h, w = crop.shape[:2]
+                    meta.setdefault("face_w", int(w))
+                    meta.setdefault("face_h", int(h))
+                    changed = True
+            elif "face_w" not in meta or "face_h" not in meta:
+                h, w = crop.shape[:2]
+                meta.setdefault("face_w", int(w))
+                meta.setdefault("face_h", int(h))
+                changed = True
+            if changed:
+                jf.write_text(json.dumps(meta, ensure_ascii=False))
+                updated += 1
+        return {"scanned": scanned, "updated": updated, "redetected": redetected,
+                "redetect": bool(redetect)}
+
     def discard_unknown(self, uid: str):
         (self.unknown_dir / f"{uid}.json").unlink(missing_ok=True)
         (self.unknown_dir / f"{uid}.jpg").unlink(missing_ok=True)
