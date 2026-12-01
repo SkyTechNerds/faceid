@@ -1120,8 +1120,8 @@ const TH={match_threshold:['Recognised at or above','Higher means fewer false ma
   suggest_threshold:['Suggest a person from','Keep it below the recognition threshold so borderline faces get pre-sorted.'],
   cluster_eps:['Grouping distance','Higher puts more faces into one group; lower splits them apart.'],
   ignore_threshold:['Counts as ignored from','How similar a face must be to an ignored one to stay silent.'],
-  trash_det_threshold:['Proposed trash — detection below','SCRFD score under this lands in Proposed trash. Does not auto-delete.'],
-  trash_blur_var:['Proposed trash — blur under','Laplacian variance under this is treated as too mushy for naming.']};
+  trash_det_threshold:['Proposed trash — detection below','Detection score under this lands in Proposed trash. Does not auto-delete.'],
+  trash_blur_var:['Proposed trash — blur under','Blur score under this is treated as too mushy for naming.']};
 function num(id,label,val,min,max,help,step=1,unit=''){return `<div class="srow"><label for="${id}">${label}</label><div class="ctl"><input type="number" id="${id}" data-k="${id}" min="${min}" max="${max}" step="${step}" value="${val}">${unit?`<span>${unit}</span>`:''}</div><div class="help">${help}</div></div>`}
 function check(id,label,on,text,help){return `<div class="srow"><span class="lbl">${label}</span><div class="ctl"><label class="chk"><input type="checkbox" data-k="${id}" ${on?'checked':''}> ${text}</label></div><div class="help">${help}</div></div>`}
 function camsList(id,label,list,help){return `<div class="srow"><label for="${id}">${label}</label><div class="ctl"><input type="text" id="${id}" data-k="${id}" data-list="1" value="${esc((list||[]).join(', '))}" placeholder="empty = all cameras"></div><div class="help">${help}${(cfg.known_cameras||[]).length?` Known: ${esc(cfg.known_cameras.join(', '))}.`:''}</div></div>`}
@@ -1137,7 +1137,7 @@ async function renderSettings(){
     num('max_faces_per_person','Max photos per person',val('max_faces_per_person'),5,100,'Above this, the photo least similar to its closest matches is set aside, so typical photos stay. Lowering it trims everyone now.')+
     num('match_top_k','Photos averaged per match',val('match_top_k'),1,10,'A score is the mean of this many best-fitting reference photos. Higher resists a single lucky photo, but drags down people whose photos cover many angles.')+
     num('min_face_px','Smallest face to recognise',val('min_face_px'),16,200,'If the log keeps saying “largest face NNpx &lt; min_face_px”, this is the limit. Below about 40 px recognition gets unreliable.',1,'px')+
-    num('trash_min_face_px','Proposed trash — face under',val('trash_min_face_px'),16,200,'BBox width/height under this joins Proposed trash. Soft gate above the hard recognition minimum.',1,'px')+
+    num('trash_min_face_px','Proposed trash — face under',val('trash_min_face_px'),16,200,'Face width/height under this joins Proposed trash. Soft gate above the hard recognition minimum.',1,'px')+
     (folder?'':num('max_attempts','Attempts per event',val('max_attempts'),1,20,'FaceID retries while an event runs to catch the moment the face is largest. Costs a little CPU per event.'))+
     num('max_ignore_anchors','Max learned ignore faces',val('max_ignore_anchors'),0,200,'Per ignore group; 0 = unlimited. Above it, the most redundant automatically learned face is dropped — faces you ignored yourself are never touched.')+
     (folder?`<h2 style="margin-top:10px">Recording folder</h2><p class="intro">Watching <code>${esc(cfg.folder.path)}</code> as <b>${esc(cfg.folder.camera)}</b> · ${cfg.folder.processed} files processed${cfg.folder.scanning?' · scanning':''}${cfg.folder.last_error?' · '+esc(cfg.folder.last_error):''}.</p>`+
