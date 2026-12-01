@@ -78,13 +78,6 @@ def build_app(cfg, engine, gallery, processor, data_dir: Path, static_dir: Path)
     def persons():
         return gallery.persons()
 
-    @app.get("/api/export/embeddings")
-    def export_embeddings():
-        # WAYFARE holt die Fingerabdruecke im Heimnetz (14.11.2026); die wirksamen Schwellen,
-        # nicht nur die aus config.yaml (settings.json liegt darueber, siehe processor)
-        return gallery.export_embeddings(threshold=getattr(processor, "match_thr", 0.5),
-                                         unknown=getattr(processor, "unknown_thr", 0.35))
-
     @app.post("/api/persons")
     def create_person(body: NameBody):
         return {"slug": gallery.create_person(body.name)}
@@ -415,6 +408,20 @@ def build_app(cfg, engine, gallery, processor, data_dir: Path, static_dir: Path)
             gallery.discard_unknown(uid)
         return {"ok": True}
 
+    class QualityBackfillBody(BaseModel):
+        redetect: bool = False
+        limit: int = 0
+
+    @app.post("/api/unknowns/quality-backfill")
+    def quality_backfill(body: QualityBackfillBody):
+        """Fill blur/det/size on legacy unknowns for Proposed trash. Never deletes."""
+        limit = max(0, min(int(body.limit or 0), 50_000))
+        return gallery.quality_backfill(
+            engine=engine if body.redetect else None,
+            redetect=bool(body.redetect),
+            limit=limit,
+        )
+
     # Pruefen und Setzen von "running" muss zusammen passieren. FastAPI fuehrt
     # synchrone Endpunkte in einem Threadpool aus, und zwischen der Abfrage und dem
     # Setzen liegt eine Zuweisung — dort kann Python den Thread wechseln. Zwei
@@ -490,12 +497,15 @@ def build_app(cfg, engine, gallery, processor, data_dir: Path, static_dir: Path)
         "cluster_eps": (0.3, 0.8),
         "ignore_threshold": (0.1, 0.9),
         "dedupe_threshold": (0.50, 0.95),
+        "trash_det_threshold": (0.3, 0.9),
+        "trash_blur_var": (1.0, 500.0),
     }
     BACKUP_SPEC = {"hires_enroll": bool, "clip_fallback": bool, "clip_fallback_cameras": list, "live_hires_fallback": bool, "live_hires_fallback_cameras": list, "live_hires_mode": str, "backup_enabled": bool, "backup_hour": (0, 23), "backup_keep": (1, 90), "backup_dir": str}
     INT_SPEC = {"max_faces_per_person": (5, 100), "trimmed_keep": (0, 100),
                 "match_top_k": (1, 10), "max_ignore_anchors": (0, 200),
                 "min_face_px": (16, 200), "max_attempts": (1, 20),
-                "folder_max_indexed_files": (0, 200_000)}
+                "folder_max_indexed_files": (0, 200_000),
+                "trash_min_face_px": (16, 200)}
     settings_file = data_dir / "settings.json"
 
     def _apply_settings(updates: dict):
@@ -561,7 +571,8 @@ def build_app(cfg, engine, gallery, processor, data_dir: Path, static_dir: Path)
             "input_mode": "folder" if folder_mode else "frigate",
             "folder": folder_input.status() if folder_mode else None,
             "thresholds": {k: float(f.get(k, {"match_threshold":0.5,"unknown_threshold":0.35,
-                "suggest_threshold":0.40,"cluster_eps":0.55,"ignore_threshold":0.5,"dedupe_threshold":0.65}[k]))
+                "suggest_threshold":0.40,"cluster_eps":0.55,"ignore_threshold":0.5,"dedupe_threshold":0.65,
+                "trash_det_threshold":0.62,"trash_blur_var":50.0}[k]))
                 for k in SETTINGS_SPEC},
             "ranges": {k: v for k, v in SETTINGS_SPEC.items()},
             "backup": {"enabled": bool(f.get("backup_enabled", False)),
@@ -573,6 +584,7 @@ def build_app(cfg, engine, gallery, processor, data_dir: Path, static_dir: Path)
             "match_top_k": int(f.get("match_top_k", 3)),
             "max_ignore_anchors": int(f.get("max_ignore_anchors", 0)),
             "min_face_px": int(f.get("min_face_px", 48)),
+            "trash_min_face_px": int(f.get("trash_min_face_px", 64)),
             "max_attempts": int(f.get("max_attempts", 6)),
             "folder_max_indexed_files": int(f.get("folder_max_indexed_files",
                                                   getattr(folder_input, "max_indexed_files", 5000))),

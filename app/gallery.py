@@ -166,53 +166,12 @@ class Gallery:
             out.append(fn)
         return out, changed
 
-    @staticmethod
-    def _most_isolated(emb: "np.ndarray", k: int = 5, keep_last: bool = False) -> tuple[int, float]:
-        """Welches Foto geht, wenn die Obergrenze ueberschritten ist? -> (index, mean_sim).
-
-        ``mean_sim`` ist die mittlere Aehnlichkeit des gewaehlten Fotos zu ALLEN uebrigen
-        — dieselbe Groesse, die ``_trimmed/log.json`` schon immer unter diesem Namen
-        fuehrt. Ausgewaehlt wird nach den naechsten Nachbarn, protokolliert wird das
-        Mittel, damit alte und neue Eintraege vergleichbar bleiben.
-
-        Das Foto, das seinen ``k`` naechsten Nachbarn am wenigsten aehnelt — also das,
-        dem in der eigenen Galerie nichts gleicht. Bis 0.30.2 ging stattdessen das Foto
-        mit der HOECHSTEN mittleren Aehnlichkeit zu allen anderen, gedacht als Dublette.
-        Das ist aber das typischste Gesicht der Person: jedes neue Foto ueber der Grenze
-        entfernte die Mitte der Galerie, uebrig blieben die Randfaelle. Gemessen an einer
-        echten Galerie (Grenze 60, 536 gespeicherte Gesichter): 36 Treffer mit der alten
-        Regel, 106 mit dieser, 133 ganz ohne Grenze.
-
-        Naechste Nachbarn statt Mittel ueber alle: ein zweites Aussehen mit genug Fotos
-        (Infrarot bei Nacht, Brille) hat untereinander nahe Nachbarn und bleibt. Das
-        reine Mittel wuerde es als Ausreisser entfernen — gemessen halbierten sich damit
-        die Nachttreffer.
-
-        ``keep_last``: das zuletzt angehaengte Foto ist tabu. Ohne das traf die Regel in
-        der Nachrechnung bei jeder zweiten Verdraengung (58 von 114) genau das Foto, das
-        der Nutzer gerade zugeordnet hatte — die volle Galerie haette sich nie mehr
-        geaendert, ein neues Aussehen kaeme nie hinein. Kostet 6 der 112 Treffer.
-        """
-        n = len(emb)
-        if n < 2:
-            raise ValueError("need at least two photos to pick one to set aside")
-        sims = emb @ emb.T
-        np.fill_diagonal(sims, -1.0)
-        kk = max(1, min(k, n - 1))
-        near = np.sort(sims, axis=1)[:, -kk:].mean(axis=1)
-        order = np.argsort(near)
-        drop = int(order[0])
-        if keep_last and drop == n - 1:
-            drop = int(order[1])
-        mean_sim = float((sims[drop].sum() + 1.0) / (n - 1))    # +1: Diagonale war -1
-        return drop, mean_sim
-
     def _trimmed_dir(self, slug: str) -> Path:
         d = self.persons_dir / slug / "_trimmed"
         d.mkdir(exist_ok=True)
         return d
 
-    def _trim_face(self, slug: str, fname: str, emb, mean_sim: float, reason: str = "over the per-person photo limit — least similar to your other photos", partner: str = ""):
+    def _trim_face(self, slug: str, fname: str, emb, mean_sim: float, reason: str = "over the per-person photo limit — most similar to your other photos", partner: str = ""):
         td = self._trimmed_dir(slug)
         entry = self._cache.get(slug) or {}
         source = (entry.get("sources") or {}).get(fname)
@@ -564,30 +523,6 @@ class Gallery:
                 return None
             return e["emb"].copy()
 
-    def export_embeddings(self, threshold: float = 0.50, unknown: float = 0.35) -> dict:
-        """Fingerabdruecke aller Personen fuer WAYFARE (14.11.2026): nur die Zahlen.
-
-        Keine Bilder, keine Dateinamen, keine Quellen (Kamera, Zeit), keine Ignore-Anker.
-        Je Person `count` x 512 als float16 little-endian, base64. Personen ohne Foto fehlen.
-        """
-        import base64
-        from datetime import datetime, timezone
-        out = []
-        with self._lock:
-            for slug, e in self._cache.items():
-                if not len(e["files"]):
-                    continue
-                emb_f = self.persons_dir / slug / "embeddings.npy"
-                mtime = emb_f.stat().st_mtime if emb_f.exists() else 0
-                out.append({
-                    "slug": slug, "name": e["name"], "favorite": bool(e.get("favorite", False)),
-                    "count": int(len(e["files"])),
-                    "updated": datetime.fromtimestamp(mtime, timezone.utc).isoformat(),
-                    "embeddings": base64.b64encode(np.asarray(e["emb"], dtype="<f2").tobytes()).decode("ascii"),
-                })
-        return {"model": "buffalo_l/w600k_r50", "dim": 512, "threshold": float(threshold), "unknown": float(unknown),
-                "exported": datetime.now(timezone.utc).isoformat(), "persons": out}
-
     def set_favorite(self, slug: str, fav: bool) -> bool:
         with self._lock:
             entry = self._cache.get(slug)
@@ -682,11 +617,14 @@ class Gallery:
                          "(%.3f vs %.3f)", entry["name"], mean_sim, median)
                 return fname
             if self.max_per_person and len(entry["files"]) > self.max_per_person:
-                # Das am staerksten isolierte Foto aussortieren (s. _most_isolated). Nicht
-                # löschen, sondern nach _trimmed/ verschieben, damit der User in der UI
-                # sieht WAS ging und es zurückholen kann.
-                drop, mean_sim = self._most_isolated(entry["emb"], keep_last=True)
-                self._trim_face(slug, entry["files"][drop], entry["emb"][drop], mean_sim)
+                # redundanteste Referenz aussortieren (höchste mittlere Ähnlichkeit zu den
+                # übrigen = Dublette). Nicht löschen, sondern nach _trimmed/ verschieben,
+                # damit der User in der UI sieht WAS ging und es zurückholen kann.
+                sims = entry["emb"] @ entry["emb"].T
+                np.fill_diagonal(sims, 0.0)
+                mean_sim = sims.mean(axis=1)
+                drop = int(np.argmax(mean_sim))
+                self._trim_face(slug, entry["files"][drop], entry["emb"][drop], float(mean_sim[drop]))
                 entry.get("sources", {}).pop(entry["files"][drop], None)
                 entry["files"].pop(drop)
                 entry["emb"] = np.delete(entry["emb"], drop, axis=0)
@@ -702,9 +640,11 @@ class Gallery:
         with self._lock:
             for slug, entry in self._cache.items():
                 while len(entry["files"]) > self.max_per_person:
-                    drop, mean_sim = self._most_isolated(entry["emb"])
-                    self._trim_face(slug, entry["files"][drop], entry["emb"][drop], mean_sim)
-                    entry.get("sources", {}).pop(entry["files"][drop], None)
+                    sims = entry["emb"] @ entry["emb"].T
+                    np.fill_diagonal(sims, 0.0)
+                    ms = sims.mean(axis=1)
+                    drop = int(np.argmax(ms))
+                    self._trim_face(slug, entry["files"][drop], entry["emb"][drop], float(ms[drop]))
                     entry["files"].pop(drop)
                     entry["emb"] = np.delete(entry["emb"], drop, axis=0)
                     total += 1
@@ -1293,6 +1233,67 @@ class Gallery:
                 if self._refresh_deadline is None:
                     self._refresh_thread = None
                     return
+
+    def quality_backfill(self, engine=None, redetect: bool = False,
+                         limit: int = 0) -> dict:
+        """Fill blur_var (and optionally det/bbox) on legacy unknown JSON rows.
+
+        Without ``redetect``, face_w/face_h fall back to the JPEG min side as a
+        *proxy* when bbox fields are missing (crop includes margin). Blur is
+        always measured on the stored crop JPEG.
+        """
+        from .quality import blur_var, quality_meta
+
+        updated = scanned = 0
+        redetected = 0
+        for jf in sorted(self.unknown_dir.glob("*.json"), reverse=True):
+            if limit and scanned >= int(limit):
+                break
+            scanned += 1
+            try:
+                meta = json.loads(jf.read_text())
+            except (json.JSONDecodeError, OSError):
+                continue
+            img_f = self.unknown_dir / f"{jf.stem}.jpg"
+            crop = cv2.imread(str(img_f))
+            if crop is None:
+                continue
+            changed = False
+            if "blur_var" not in meta:
+                meta["blur_var"] = round(blur_var(crop), 1)
+                changed = True
+            if redetect and engine is not None and (
+                    "det_score" not in meta or "face_w" not in meta or "face_h" not in meta):
+                full_f = self.unknown_dir / f"{jf.stem}_full.jpg"
+                src = cv2.imread(str(full_f)) if full_f.exists() else crop
+                try:
+                    faces = engine.faces(src) if src is not None else []
+                except Exception:
+                    faces = []
+                face = None
+                if faces:
+                    from .engine import FaceEngine
+                    face = FaceEngine.best_face(faces, min_px=16, min_det=0.3)
+                if face is not None:
+                    q = quality_meta(crop, face=face)
+                    meta.update(q)
+                    changed = True
+                    redetected += 1
+                elif "face_w" not in meta or "face_h" not in meta:
+                    h, w = crop.shape[:2]
+                    meta.setdefault("face_w", int(w))
+                    meta.setdefault("face_h", int(h))
+                    changed = True
+            elif "face_w" not in meta or "face_h" not in meta:
+                h, w = crop.shape[:2]
+                meta.setdefault("face_w", int(w))
+                meta.setdefault("face_h", int(h))
+                changed = True
+            if changed:
+                jf.write_text(json.dumps(meta, ensure_ascii=False))
+                updated += 1
+        return {"scanned": scanned, "updated": updated, "redetected": redetected,
+                "redetect": bool(redetect)}
 
     def discard_unknown(self, uid: str):
         (self.unknown_dir / f"{uid}.json").unlink(missing_ok=True)

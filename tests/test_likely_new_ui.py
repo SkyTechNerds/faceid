@@ -102,7 +102,8 @@ class LikelyNewUiContractTests(unittest.TestCase):
         self.assertIn("ln-faces", body)
         self.assertIn("ln.map(tile)", body)
         self.assertNotIn("ln.slice(0,24)", body)
-        self.assertIn("likelyNewOnly?likelyNewFaces()", html)
+        self.assertIn("function visibleSortIds(", html)
+        self.assertIn("visibleSortIds()", html)
 
 
 if __name__ == "__main__":

@@ -93,10 +93,16 @@ main{max-width:1500px;margin:0 auto;padding:22px 24px 120px}
 .bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px}
 .bar h1{font:500 30px/1.1 var(--wide);margin:0 12px 0 0;letter-spacing:-.02em}
 .bar h1 span{color:var(--hot-text)}
+.chip-group{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.chip-group.modes{padding-left:14px;margin-left:4px;border-left:2px solid var(--edge)}
+.chip-group.modes .chip-label{font:600 11px/1 var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2);margin-right:2px}
 .chip{min-height:44px;padding:0 16px;border-radius:999px;border:2px solid var(--edge);background:transparent;cursor:pointer;font-weight:600;font-size:15px}
 .chip[aria-pressed="true"]{background:var(--ink);color:var(--ground);border-color:var(--ink)}
 .chip:active{transform:scale(.95);background:var(--press)}
 @media (hover:hover){.chip:hover{border-color:var(--ink-2)}}
+@media (max-width:720px){
+  .chip-group.modes{padding-left:0;margin-left:0;border-left:0;width:100%;padding-top:6px;border-top:1px solid var(--edge)}
+}
 .groups{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start}
 .grp{background:var(--raise);border-radius:22px;padding:12px;box-shadow:var(--shadow);flex:0 1 auto;max-width:100%;min-width:260px}
 .grp.drop-ok{outline:3px dashed var(--hot)}
@@ -417,11 +423,14 @@ dialog::backdrop{background:oklch(12% .01 50 / .72)}
 .hstat{font-size:14px;opacity:.8;white-space:nowrap}
 .ln-faces{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;align-content:start}
 .ln-panel{background:var(--raise);border-radius:24px;box-shadow:var(--shadow);padding:16px 18px 18px;border:2px solid color-mix(in oklab, var(--ok, #3d6b3d) 40%, transparent)}
+.ln-panel.trash{border-color:color-mix(in oklab, var(--warn, #c45c26) 45%, transparent)}
 .ln-panel .ln-meta{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .ln-panel .ln-meta .who{font:500 22px/1.2 var(--wide);letter-spacing:-.01em}
 .ln-panel .ln-meta .who small{display:block;font:600 12px var(--sans);color:var(--ok, #8fdf8f);letter-spacing:.04em;margin-bottom:2px}
+.ln-panel.trash .ln-meta .who small{color:var(--warn, #e08a4f)}
 .ln-panel .ln-meta .ct{font-size:14px;color:var(--ink-2)}
 .ln-panel .cft{margin-top:14px;display:flex;gap:8px;flex-wrap:wrap}
+.ft .q{display:block;margin-top:4px;font:600 11px/1.25 var(--sans);color:var(--ink-2);letter-spacing:.01em}
 .scan{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;color:var(--ink-2)}
 .bar select,.scan select,.sett select,.hist-tools select,.tool select{-webkit-appearance:none;appearance:none;min-height:44px;border-radius:999px;border:2px solid var(--edge);
   background:var(--raise) no-repeat right 14px center/16px 16px;padding:0 42px 0 16px;font:500 15px var(--sans);color:var(--ink);cursor:pointer;
@@ -621,9 +630,12 @@ const img=(src,fallback)=>`<span class="face"><img src="${esc(src)}" alt="" load
 let view=store.get('faceid.view','sort');if(view==='tools')view='checks';if(!['sort','people','add','history','settings','log','checks'].includes(view))view='sort';
 let persons={},clusters=[],health=null,SUG=.4,lastSeen={},ignoredGroups=null,maxFaces=0;
 let MATCH=.5;
+let TRASH={det:.62,blur:50,px:64};
 let likelyNewOnly=store.get('faceid.likelyNewOnly','0')==='1';
 let likelyNewLookback=store.get('faceid.likelyNewLookback','24h');
 if(!['24h','3d','7d'].includes(likelyNewLookback)) likelyNewLookback='24h';
+let proposedTrashOnly=store.get('faceid.proposedTrashOnly','0')==='1';
+if(likelyNewOnly&&proposedTrashOnly){proposedTrashOnly=false;store.set('faceid.proposedTrashOnly','0')}
 let sel=new Set(),lastClick=null,camF='all',openCards=new Set(),landed=null,recent={},undoStack=[],busy=false;
 let openRow=null,showAll=false,peopleView=store.get('faceid-b-people','list'),peopleTab='people';
 
@@ -650,7 +662,10 @@ const slugOfGuess=u=>u.guess_top_slug&&persons[u.guess_top_slug]?u.guess_top_slu
 /* ================= loading ================= */
 async function loadAll(){
   const [p,u,h,hist,st]=await Promise.all([api('api/persons'),api('api/unknowns'),api('api/health').catch(()=>null),api('api/history?limit=300').catch(()=>({items:[]})),api('api/settings').catch(()=>null)]);
-  persons=p;clusters=u;setHealth(h);if(st){maxFaces=st.max_faces_per_person||0;if(st.thresholds&&typeof st.thresholds.match_threshold==='number')MATCH=st.thresholds.match_threshold;}
+  persons=p;clusters=u;setHealth(h);if(st){maxFaces=st.max_faces_per_person||0;if(st.thresholds&&typeof st.thresholds.match_threshold==='number')MATCH=st.thresholds.match_threshold;
+    if(st.thresholds&&typeof st.thresholds.trash_det_threshold==='number')TRASH.det=st.thresholds.trash_det_threshold;
+    if(st.thresholds&&typeof st.thresholds.trash_blur_var==='number')TRASH.blur=st.thresholds.trash_blur_var;
+    if(typeof st.trash_min_face_px==='number')TRASH.px=st.trash_min_face_px;}
   lastSeen={};for(const it of hist.items||[]){if(it.person&&it.person!=='unknown'&&(!lastSeen[it.person]||it.ts>lastSeen[it.person].ts))lastSeen[it.person]={ts:it.ts,cam:it.camera}}
   const ids=new Set(allFaces().map(u=>u.id));sel.forEach(id=>{if(!ids.has(id))sel.delete(id)});
 }
@@ -712,6 +727,36 @@ function likelyNewFaces(){
     return isLikelyNewFace(u, MATCH, hours, now);
   }).sort((a,b)=>(b.event_ts||b.ts||0)-(a.event_ts||a.ts||0));
 }
+function isProposedTrashFace(u, thr){
+  const has=u.det_score!=null||u.blur_var!=null||u.face_w!=null||u.face_h!=null;
+  if(!has) return false;
+  if(u.det_score!=null&&Number(u.det_score)<Number(thr.det)) return true;
+  if(u.blur_var!=null&&Number(u.blur_var)<Number(thr.blur)) return true;
+  const px=Math.min(u.face_w!=null?Number(u.face_w):Infinity,u.face_h!=null?Number(u.face_h):Infinity);
+  if(Number.isFinite(px)&&px<Number(thr.px)) return true;
+  return false;
+}
+function proposedTrashFaces(){
+  return allFaces().filter(u=>{
+    if(camF!=='all'&&u.camera!==camF) return false;
+    return isProposedTrashFace(u, TRASH);
+  }).sort((a,b)=>(b.event_ts||b.ts||0)-(a.event_ts||a.ts||0));
+}
+function qualityCue(u){
+  const bits=[];
+  if(u.det_score!=null) bits.push(`det ${Number(u.det_score).toFixed(2)}`);
+  if(u.blur_var!=null) bits.push(`blur ${Math.round(Number(u.blur_var))}`);
+  if(u.face_w!=null||u.face_h!=null){
+    const px=Math.min(u.face_w!=null?Number(u.face_w):Infinity,u.face_h!=null?Number(u.face_h):Infinity);
+    if(Number.isFinite(px)) bits.push(`${Math.round(px)}px`);
+  }
+  return bits.length?`<span class="q">${bits.join(' · ')}</span>`:'';
+}
+function visibleSortIds(){
+  if(proposedTrashOnly) return proposedTrashFaces().map(u=>u.id);
+  if(likelyNewOnly) return likelyNewFaces().map(u=>u.id);
+  return cards().flatMap(c=>c.faces).map(u=>u.id);
+}
 function cards(){
   const by=new Map();
   for(const u of allFaces()){
@@ -724,6 +769,7 @@ function cards(){
     .sort((a,b)=>rank(a.key)-rank(b.key)||b.faces.length-a.faces.length);
 }
 const tile=u=>`<div class="ft"><button class="f" data-f="${esc(u.id)}" draggable="true" aria-pressed="${sel.has(u.id)}" aria-label="Face from ${esc(u.camera||'camera')}, ${esc(when(u.event_ts||u.ts))}">${img(unkImg(u.id))}<span class="ck" aria-hidden="true">✓</span></button><button class="z" data-snap="${esc(u.id)}" aria-label="Full snapshot, ${esc(when(u.event_ts||u.ts))}" data-tip="Full snapshot" data-tipsub="${esc(u.camera||'')} · ${esc(when(u.event_ts||u.ts))}">⛶</button></div>`;
+const trashTile=u=>`<div class="ft"><button class="f" data-f="${esc(u.id)}" draggable="true" aria-pressed="${sel.has(u.id)}" aria-label="Face from ${esc(u.camera||'camera')}, ${esc(when(u.event_ts||u.ts))}">${img(unkImg(u.id))}<span class="ck" aria-hidden="true">✓</span></button><button class="z" data-snap="${esc(u.id)}" aria-label="Full snapshot, ${esc(when(u.event_ts||u.ts))}" data-tip="Full snapshot" data-tipsub="${esc(u.camera||'')} · ${esc(when(u.event_ts||u.ts))}">⛶</button>${qualityCue(u)}</div>`;
 let bf=null;
 function scanHtml(){
   if(!bf)return '';const folder=bf.mode==='folder';
@@ -732,32 +778,68 @@ function scanHtml(){
   return `<div class="scan">${folder?'':`<label class="vh" for="bfdays">How far back</label><select id="bfdays" ${bf.running?'disabled':''}><option value="7">last 7 days</option><option value="14" selected>last 14 days</option><option value="28">last 28 days</option></select>`}
     <button class="b" id="scanBtn" ${bf.running?'disabled':''}>${folder?'Scan recording folder':'Scan camera history'}</button><span>${st}</span></div>`;
 }
-function renderSort(){
-  const n=allFaces().length,cs=cards(),sugg=cs.filter(c=>c.kind==='s'),cams=[...new Set(allFaces().map(u=>u.camera).filter(Boolean))];
-  const ln=likelyNewFaces();
-  const lbLabel=likelyNewLookback;
-  const barCams=cams.length>1?['all',...cams].map(k=>`<button class="chip" data-cam="${esc(k)}" aria-pressed="${camF===k}">${k==='all'?'All cameras':esc(k)}</button>`).join(''):'';
-  const barLikely=`<button class="chip" id="likelyNewOnly" aria-pressed="${likelyNewOnly}">Likely new only</button>
+function sortCamChips(cams){
+  if(cams.length<=1) return '';
+  return `<div class="chip-group cams" role="group" aria-label="Camera filter">${['all',...cams].map(k=>`<button class="chip" data-cam="${esc(k)}" aria-pressed="${camF===k}">${k==='all'?'All cameras':esc(k)}</button>`).join('')}</div>`;
+}
+function sortModeChips(lbLabel){
+  return `<div class="chip-group modes" role="group" aria-label="Sort modes"><span class="chip-label" aria-hidden="true">Mode</span>
+      <button class="chip" id="likelyNewOnly" aria-pressed="${likelyNewOnly}">Likely new only</button>
 ${likelyNewOnly?`<label class="vh" for="likelyNewLookback">Lookback</label>
 <select id="likelyNewLookback" aria-label="Likely new lookback">
   <option value="24h" ${lbLabel==='24h'?'selected':''}>24h</option>
   <option value="3d" ${lbLabel==='3d'?'selected':''}>3d</option>
   <option value="7d" ${lbLabel==='7d'?'selected':''}>7d</option>
-</select>`:''}`;
+</select>`:''}
+      <button class="chip" id="proposedTrashOnly" aria-pressed="${proposedTrashOnly}">Proposed trash only</button></div>`;
+}
+function renderSort(){
+  const n=allFaces().length,cs=cards(),sugg=cs.filter(c=>c.kind==='s'),cams=[...new Set(allFaces().map(u=>u.camera).filter(Boolean))];
+  const ln=likelyNewFaces(), trash=proposedTrashFaces();
+  const lbLabel=likelyNewLookback;
+  const barChips=`${sortCamChips(cams)}${sortModeChips(lbLabel)}`;
+  if(proposedTrashOnly){
+    const allTr=trash.length&&trash.every(u=>sel.has(u.id));
+    const body=trash.length?trash.map(trashTile).join(''):`<p class="lead">No proposed trash yet — run quality backfill for the legacy queue, or wait for new faces with quality fields.</p>`;
+    main.innerHTML=`<div class="board"><section aria-label="Proposed trash faces">
+      <div class="bar"><h1><span>${trash.length}</span> proposed trash</h1>
+        ${barChips}
+        <span style="flex:1"></span>
+        ${trash.length?`<button class="b ghost" id="trashDiscardAll" style="color:var(--warn)">Discard all visible</button>`:''}</div>
+      <div style="margin-bottom:14px">${scanHtml()}</div>
+      <div class="ln-panel trash">
+        <div class="ln-meta"><span class="who"><small>PROPOSED TRASH</small> det &lt; ${TRASH.det} · blur &lt; ${TRASH.blur} · &lt; ${TRASH.px}px</span>
+          <span class="ct">${trash.length} face${trash.length===1?'':'s'} · discard only — never ignore</span></div>
+        <div class="cft" style="margin:0 0 14px">
+          <button class="sall" id="trashSelAll" aria-pressed="${allTr}">${allTr?'Unselect all':'Select all'}</button>
+          <button class="sall" id="trashSel100">Select 100 more</button>
+          <span class="ct" style="align-self:center">Shift-click a range · or Select 100 more</span>
+        </div>
+        <div class="ln-faces">${body}</div>
+      </div>
+    </section></div>`;
+    renderSel();
+    if(bf?.running)setTimeout(pollScan,3000);
+    return;
+  }
   if(likelyNewOnly){
     const allLn=ln.length&&ln.every(u=>sel.has(u.id));
     const lnBody=ln.length?ln.map(tile).join(''):`<p class="lead">No recent below-threshold faces.</p>`;
     main.innerHTML=`<div class="board"><section aria-label="Likely new faces">
       <div class="bar"><h1><span>${ln.length}</span> likely new</h1>
-        ${barCams}${barLikely}
+        ${barChips}
         <span style="flex:1"></span></div>
+      <div style="margin-bottom:14px">${scanHtml()}</div>
       <div class="ln-panel">
         <div class="ln-meta"><span class="who"><small>LIKELY NEW</small> last ${esc(lbLabel)}</span>
           <span class="ct">${ln.length} face${ln.length===1?'':'s'} · scroll for all</span></div>
+        <div class="cft" style="margin:0 0 14px">
+          <button class="sall" id="lnSelAll" aria-pressed="${allLn}">${allLn?'Unselect all':'Select all'}</button>
+          <button class="sall" id="lnSel100">Select 100 more</button>
+          <span class="ct" style="align-self:center">Shift-click a range · or Select 100 more</span>
+        </div>
         <div class="ln-faces">${lnBody}</div>
-        ${ln.length?`<footer class="cft"><button class="sall" id="lnSelAll" aria-pressed="${allLn}">${allLn?'Unselect all':'Select all'}</button></footer>`:''}
       </div>
-      <div style="margin-top:22px">${scanHtml()}</div>
     </section></div>`;
     renderSel();
     if(bf?.running)setTimeout(pollScan,3000);
@@ -766,9 +848,10 @@ ${likelyNewOnly?`<label class="vh" for="likelyNewLookback">Lookback</label>
   if(!n){main.innerHTML=`<div class="empty"><h2>Table's clear.</h2><p>No faces are waiting. New ones arrive on their own; past events can be pulled in.</p>${scanHtml()}</div>`;renderSel();return}
   main.innerHTML=`<div class="board"><section aria-label="Faces to sort">
     <div class="bar"><h1><span>${n}</span> face${n>1?'s':''} to sort</h1>
-      ${barCams}${barLikely}
+      ${barChips}
       <span style="flex:1"></span>
       ${sugg.length?`<button class="b hot" id="applyAll">Apply ${sugg.length} suggestion${sugg.length>1?'s':''}</button>`:''}</div>
+    <div style="margin-bottom:14px">${scanHtml()}</div>
     <div class="cards">${cs.map(c=>{
       const name=c.guess?esc(pname(c.guess)):'',open=openCards.has(c.key),many=c.faces.length>8;
       const shown=open||!many?c.faces:c.faces.slice(0,7),slots=open?0:Math.max(0,8-shown.length-(many?1:0));
@@ -781,7 +864,6 @@ ${likelyNewOnly?`<label class="vh" for="likelyNewLookback">Lookback</label>
           <button class="sall" data-selcard="${esc(c.key)}" aria-pressed="${allSel}">${allSel?'Unselect':'Select all'}</button>
           ${open?`<button class="sall" data-expand="${esc(c.key)}">Show less</button>`:''}</footer>
       </article>`}).join('')||'<p>No faces from this camera.</p>'}</div>
-    <div style="margin-top:22px">${scanHtml()}</div>
   </section>
   </div>`;
   renderSel();
@@ -1037,7 +1119,9 @@ const TH={match_threshold:['Recognised at or above','Higher means fewer false ma
   unknown_threshold:['Definitely unknown below','Below this a face is treated as a clear stranger.'],
   suggest_threshold:['Suggest a person from','Keep it below the recognition threshold so borderline faces get pre-sorted.'],
   cluster_eps:['Grouping distance','Higher puts more faces into one group; lower splits them apart.'],
-  ignore_threshold:['Counts as ignored from','How similar a face must be to an ignored one to stay silent.']};
+  ignore_threshold:['Counts as ignored from','How similar a face must be to an ignored one to stay silent.'],
+  trash_det_threshold:['Proposed trash — detection below','SCRFD score under this lands in Proposed trash. Does not auto-delete.'],
+  trash_blur_var:['Proposed trash — blur under','Laplacian variance under this is treated as too mushy for naming.']};
 function num(id,label,val,min,max,help,step=1,unit=''){return `<div class="srow"><label for="${id}">${label}</label><div class="ctl"><input type="number" id="${id}" data-k="${id}" min="${min}" max="${max}" step="${step}" value="${val}">${unit?`<span>${unit}</span>`:''}</div><div class="help">${help}</div></div>`}
 function check(id,label,on,text,help){return `<div class="srow"><span class="lbl">${label}</span><div class="ctl"><label class="chk"><input type="checkbox" data-k="${id}" ${on?'checked':''}> ${text}</label></div><div class="help">${help}</div></div>`}
 function camsList(id,label,list,help){return `<div class="srow"><label for="${id}">${label}</label><div class="ctl"><input type="text" id="${id}" data-k="${id}" data-list="1" value="${esc((list||[]).join(', '))}" placeholder="empty = all cameras"></div><div class="help">${help}${(cfg.known_cameras||[]).length?` Known: ${esc(cfg.known_cameras.join(', '))}.`:''}</div></div>`}
@@ -1046,11 +1130,14 @@ async function renderSettings(){
   if(view!=='settings')return;const folder=cfg.input_mode==='folder',val=k=>k in draft?draft[k]:(k in cfg.thresholds?cfg.thresholds[k]:cfg[k]);
   let body='';
   if(setTab==='matching'){
+    const thrStep=k=>k==='trash_blur_var'?1:0.01;
+    const thrFmt=k=>v=>k==='trash_blur_var'?String(Math.round(+v)):(+v).toFixed(2);
     body=`<h2>Matching</h2><p class="intro">When a face counts as someone, and when FaceID only suggests.</p>`+
-    Object.keys(TH).map(k=>{const [lo,hi]=cfg.ranges[k];return `<div class="srow"><label for="t-${k}">${TH[k][0]}</label><div class="ctl"><span class="rng">${lo}</span><input type="range" id="t-${k}" data-k="${k}" min="${lo}" max="${hi}" step="0.01" value="${val(k)}"><span class="rng">${hi}</span><span class="val" id="v-${k}">${(+val(k)).toFixed(2)}</span></div><div class="help">${TH[k][1]}</div></div>`}).join('')+
+    Object.keys(TH).map(k=>{const [lo,hi]=cfg.ranges[k];return `<div class="srow"><label for="t-${k}">${TH[k][0]}</label><div class="ctl"><span class="rng">${lo}</span><input type="range" id="t-${k}" data-k="${k}" min="${lo}" max="${hi}" step="${thrStep(k)}" value="${val(k)}"><span class="rng">${hi}</span><span class="val" id="v-${k}">${thrFmt(k)(val(k))}</span></div><div class="help">${TH[k][1]}</div></div>`}).join('')+
     num('max_faces_per_person','Max photos per person',val('max_faces_per_person'),5,100,'Above this, the photo least similar to its closest matches is set aside, so typical photos stay. Lowering it trims everyone now.')+
     num('match_top_k','Photos averaged per match',val('match_top_k'),1,10,'A score is the mean of this many best-fitting reference photos. Higher resists a single lucky photo, but drags down people whose photos cover many angles.')+
     num('min_face_px','Smallest face to recognise',val('min_face_px'),16,200,'If the log keeps saying “largest face NNpx &lt; min_face_px”, this is the limit. Below about 40 px recognition gets unreliable.',1,'px')+
+    num('trash_min_face_px','Proposed trash — face under',val('trash_min_face_px'),16,200,'BBox width/height under this joins Proposed trash. Soft gate above the hard recognition minimum.',1,'px')+
     (folder?'':num('max_attempts','Attempts per event',val('max_attempts'),1,20,'FaceID retries while an event runs to catch the moment the face is largest. Costs a little CPU per event.'))+
     num('max_ignore_anchors','Max learned ignore faces',val('max_ignore_anchors'),0,200,'Per ignore group; 0 = unlimited. Above it, the most redundant automatically learned face is dropped — faces you ignored yourself are never touched.')+
     (folder?`<h2 style="margin-top:10px">Recording folder</h2><p class="intro">Watching <code>${esc(cfg.folder.path)}</code> as <b>${esc(cfg.folder.camera)}</b> · ${cfg.folder.processed} files processed${cfg.folder.scanning?' · scanning':''}${cfg.folder.last_error?' · '+esc(cfg.folder.last_error):''}.</p>`+
@@ -1092,6 +1179,12 @@ function setDraft(el){const k=el.dataset.k,v=readCtl(el),orig=k.startsWith('back
   if(JSON.stringify(v)===JSON.stringify(orig))delete draft[k];else draft[k]=v}
 async function saveSettings(){
   const r=await api('api/settings',{json:draft});cfg=null;await renderSettings();
+  if(cfg?.thresholds){
+    if(typeof cfg.thresholds.match_threshold==='number')MATCH=cfg.thresholds.match_threshold;
+    if(typeof cfg.thresholds.trash_det_threshold==='number')TRASH.det=cfg.thresholds.trash_det_threshold;
+    if(typeof cfg.thresholds.trash_blur_var==='number')TRASH.blur=cfg.thresholds.trash_blur_var;
+  }
+  if(typeof cfg?.trash_min_face_px==='number')TRASH.px=cfg.trash_min_face_px;
   toast((r.trimmed?`Saved — ${r.trimmed} photo(s) set aside`:'Settings saved')+((r.deferred||[]).length?` — ${r.deferred.join('; ')}`:''),false);persons=await api('api/persons');
 }
 let dedTimer;
@@ -1141,7 +1234,11 @@ document.addEventListener('click',async e=>{
   const t=e.target.closest('button,[data-view],a[data-x]');if(!t)return;
   if(t.dataset.view){if(t.dataset.for){enr={name:pname(t.dataset.for),files:[],busy:false,result:null}}go(t.dataset.view);return}
   if(t.dataset.f){const id=t.dataset.f;
-    if(e.shiftKey&&lastClick){const ids=(likelyNewOnly?likelyNewFaces():cards().flatMap(c=>c.faces)).map(u=>u.id),a=ids.indexOf(lastClick),b=ids.indexOf(id);if(a>=0&&b>=0)ids.slice(Math.min(a,b),Math.max(a,b)+1).forEach(x=>sel.add(x))}
+    if(e.shiftKey&&lastClick){
+      const ids=visibleSortIds(),a=ids.indexOf(lastClick),b=ids.indexOf(id);
+      if(a>=0&&b>=0) ids.slice(Math.min(a,b),Math.max(a,b)+1).forEach(x=>sel.add(x));
+      else sel.add(id);
+    }
     else sel.has(id)?sel.delete(id):sel.add(id);lastClick=id;renderSort();document.querySelector(`[data-f="${CSS.escape(id)}"]`)?.focus();return}
   if(t.dataset.selcard){const c=cards().find(x=>x.key===t.dataset.selcard),all=c.faces.every(u=>sel.has(u.id));c.faces.forEach(u=>all?sel.delete(u.id):sel.add(u.id));renderSort();document.querySelector(`[data-selcard="${CSS.escape(c.key)}"]`)?.focus();return}
   if(t.dataset.expand){const k=t.dataset.expand;openCards.has(k)?openCards.delete(k):openCards.add(k);renderSort();return}
@@ -1154,9 +1251,48 @@ document.addEventListener('click',async e=>{
     renderSort();
     return;
   }
+  if(t.id==='trashSelAll'){
+    const ids=proposedTrashFaces().map(u=>u.id);
+    const all=ids.length&&ids.every(id=>sel.has(id));
+    if(all) ids.forEach(id=>sel.delete(id)); else ids.forEach(id=>sel.add(id));
+    renderSort();
+    return;
+  }
+  if(t.id==='trashSel100'||t.id==='lnSel100'){
+    const ids=t.id==='trashSel100'?proposedTrashFaces().map(u=>u.id):likelyNewFaces().map(u=>u.id);
+    let start=0;
+    if(lastClick){const i=ids.indexOf(lastClick); if(i>=0) start=i;}
+    let added=0, lastAdded=null;
+    const take=(from)=>{
+      for(let i=from;i<ids.length&&added<100;i++){
+        if(!sel.has(ids[i])){sel.add(ids[i]);lastAdded=ids[i];added++}
+      }
+    };
+    take(start);
+    if(!added) take(0);
+    if(lastAdded) lastClick=lastAdded;
+    renderSort();
+    return;
+  }
+  if(t.id==='trashDiscardAll'){
+    const ids=proposedTrashFaces().map(u=>u.id);
+    if(!ids.length) return;
+    return (async()=>{
+      if(!await ask(`Discard ${ids.length} proposed trash crop${ids.length>1?'s':''}?`,'<p>Deletes these review crops. Does not create ignore anchors. Undo works for a few seconds.</p>','Discard all',true)) return;
+      discardSel(new Set(ids));
+    })();
+  }
   if(t.id==='likelyNewOnly'){
     likelyNewOnly=!likelyNewOnly;
+    if(likelyNewOnly){proposedTrashOnly=false;store.set('faceid.proposedTrashOnly','0')}
     store.set('faceid.likelyNewOnly',likelyNewOnly?'1':'0');
+    renderSort();
+    return;
+  }
+  if(t.id==='proposedTrashOnly'){
+    proposedTrashOnly=!proposedTrashOnly;
+    if(proposedTrashOnly){likelyNewOnly=false;store.set('faceid.likelyNewOnly','0')}
+    store.set('faceid.proposedTrashOnly',proposedTrashOnly?'1':'0');
     renderSort();
     return;
   }
@@ -1237,7 +1373,7 @@ document.addEventListener('input',e=>{
     renderSort();
     return;
   }
-  if(t.dataset.k&&view==='settings'){if(t.type==='range'){const v=$('#v-'+t.dataset.k);if(v)v.textContent=(+t.value).toFixed(2);if(t.dataset.k==='dedupe_threshold')dedupePreview()}}
+  if(t.dataset.k&&view==='settings'){if(t.type==='range'){const v=$('#v-'+t.dataset.k);if(v)v.textContent=t.dataset.k==='trash_blur_var'?String(Math.round(+t.value)):(+t.value).toFixed(2);if(t.dataset.k==='dedupe_threshold')dedupePreview()}}
 });
 document.addEventListener('change',async e=>{
   const t=e.target;
