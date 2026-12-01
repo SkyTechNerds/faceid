@@ -68,6 +68,7 @@ opened read-only and never changed.
 *All faces below are AI-generated (StyleGAN, via 100k-faces) and the names are made up — no real persons.*
 
 **Sorting** — every waiting face at once, grouped into cards by the person FaceID suggests.
+Use **Likely new only** when you want recent faces below the match threshold in one scrollable grid (lookback 24h / 3d / 7d) instead of hunting them under Suggested / Maybe.
 Select faces, then use the bottom bar: quick avatars (keys 1–9) or **Add** (`A` / `P` / `N`)
 for the Who is this? dialog — search existing people, **New person** (exact name), or
 **Track unnamed** (`Unnamed-xxxxxx` / `Label-xxxxxx`). Assigning, ignoring and applying
