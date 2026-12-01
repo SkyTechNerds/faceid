@@ -13,8 +13,8 @@
 
   Interaction map (also in the "?" sheet):
   - Select faces: tap/click; Shift+click selects a range; "Select all" per card.
-  - Move: tap a person pile, key 1–9, drag faces onto a pile (mouse), or the person search (P).
-  - New person: "New person" pile or key N (inline name field, Enter saves, Esc cancels).
+  - Move: selection-bar avatars (keys 1–9), drag onto an avatar, or Add (A/P/N) → Who is this?
+  - Add dialog: pick an existing person, New person (exact name), or Track unnamed (Unnamed-/Label-uid).
   - Full snapshot: ⛶ on a face or key F. Close: Esc, Close, click outside.
   - Checks (header): recognition test plus speed, coverage and why-no-face measurements.
   - Undo: Z or the toast button. Discards and photo deletions commit after the toast unless undone.
@@ -89,7 +89,7 @@ nav .n{font:500 12px var(--wide);background:var(--brand-fg);color:var(--brand-bk
 main{max-width:1500px;margin:0 auto;padding:22px 24px 120px}
 
 /* sort board */
-.board{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:22px;align-items:start}
+.board{display:grid;grid-template-columns:1fr;gap:22px;align-items:start}
 .bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px}
 .bar h1{font:500 30px/1.1 var(--wide);margin:0 12px 0 0;letter-spacing:-.02em}
 .bar h1 span{color:var(--hot-text)}
@@ -239,7 +239,6 @@ main{max-width:1500px;margin:0 auto;padding:22px 24px 120px}
 .pile.armed .key{color:var(--ink)}
 .rail .hint{font-size:14px;color:var(--ink-2);margin:-2px 4px 2px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .rail .hint .sall{min-height:36px;padding:0 10px}
-@media (min-width:861px){body.rail-in-view .sel{display:none}}
 .rail .hint b{color:var(--ink);font-weight:600}
 .pile.sys{box-shadow:none;background:transparent;border:2px dashed var(--edge);grid-template-columns:auto 1fr auto}
 .pile.sys .ico{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:var(--raise-2);font-size:22px}
@@ -370,7 +369,7 @@ dialog::backdrop{background:oklch(12% .01 50 / .72)}
 .lbx .foot #lbCap{flex:1 1 160px;min-width:0;color:var(--ink-2);font-size:15px}
 
 @media (max-width:1200px){.hd .txt{display:none}.hd .b{padding:0 12px}.hd{gap:10px}}
-@media (max-width:1200px){.board{grid-template-columns:minmax(0,1fr) 290px}.f{width:96px}.faces{grid-template-columns:repeat(var(--cols),96px)}}
+@media (max-width:1200px){.f{width:96px}.faces{grid-template-columns:repeat(var(--cols),96px)}}
 @media (max-width:860px){
   .hd{padding:8px 14px;gap:8px;flex-wrap:wrap}
   nav{order:3;width:100%;margin:0}nav button{flex:1;justify-content:center;padding:0 8px}
@@ -416,12 +415,19 @@ dialog::backdrop{background:oklch(12% .01 50 / .72)}
 .status-dot{width:10px;height:10px;border-radius:50%;background:var(--hot);display:inline-block;margin-right:8px;box-shadow:0 0 0 3px color-mix(in oklch,var(--hot) 25%,transparent)}
 .status-dot.off{background:var(--warn);box-shadow:none}
 .hstat{font-size:14px;opacity:.8;white-space:nowrap}
+.ln-faces{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;align-content:start}
+.ln-panel{background:var(--raise);border-radius:24px;box-shadow:var(--shadow);padding:16px 18px 18px;border:2px solid color-mix(in oklab, var(--ok, #3d6b3d) 40%, transparent)}
+.ln-panel .ln-meta{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.ln-panel .ln-meta .who{font:500 22px/1.2 var(--wide);letter-spacing:-.01em}
+.ln-panel .ln-meta .who small{display:block;font:600 12px var(--sans);color:var(--ok, #8fdf8f);letter-spacing:.04em;margin-bottom:2px}
+.ln-panel .ln-meta .ct{font-size:14px;color:var(--ink-2)}
+.ln-panel .cft{margin-top:14px;display:flex;gap:8px;flex-wrap:wrap}
 .scan{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;color:var(--ink-2)}
-.scan select,.sett select,.hist-tools select,.tool select{-webkit-appearance:none;appearance:none;min-height:44px;border-radius:999px;border:2px solid var(--edge);
+.bar select,.scan select,.sett select,.hist-tools select,.tool select{-webkit-appearance:none;appearance:none;min-height:44px;border-radius:999px;border:2px solid var(--edge);
   background:var(--raise) no-repeat right 14px center/16px 16px;padding:0 42px 0 16px;font:500 15px var(--sans);color:var(--ink);cursor:pointer;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23716a5f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E")}
-.scan select:active,.sett select:active,.hist-tools select:active,.tool select:active{background-color:var(--press)}
-@media (hover:hover){.scan select:hover,.sett select:hover,.hist-tools select:hover,.tool select:hover{border-color:var(--ink-2)}}
+.bar select:active,.scan select:active,.sett select:active,.hist-tools select:active,.tool select:active{background-color:var(--press)}
+@media (hover:hover){.bar select:hover,.scan select:hover,.sett select:hover,.hist-tools select:hover,.tool select:hover{border-color:var(--ink-2)}}
 .scan select:disabled{opacity:.5;cursor:not-allowed}
 .spin{width:18px;height:18px;border-radius:50%;border:2.5px solid currentColor;border-right-color:transparent;animation:sp .7s linear infinite;display:inline-block;vertical-align:-3px}
 @keyframes sp{to{transform:rotate(360deg)}}
@@ -558,14 +564,13 @@ main a:not(.b):not(.classic-link):hover,dialog a:not(.b):hover{text-decoration-t
   <div class="who"><span class="crop" id="pkCrop"></span><div><h2 id="pkT" style="margin:0">Who is this?</h2><span id="pkSub" style="color:var(--ink-2)"></span></div></div>
   <label class="vh" for="pkQ">Search people</label><input id="pkQ" type="search" placeholder="Type a name…" autocomplete="off">
   <ul class="plist" id="pkList"></ul>
-  <div class="foot" style="margin-top:0"><button class="b" id="pkNew">New person…</button><span style="flex:1"></span><button class="b" onclick="pickDlg.close()">Cancel <kbd>Esc</kbd></button></div>
+  <div class="foot" style="margin-top:0"><button class="b hot" id="pkNew">New person…</button><button class="b" id="pkTrack">Track unnamed</button><span style="flex:1"></span><button class="b" onclick="pickDlg.close()">Cancel <kbd>Esc</kbd></button></div>
 </div></dialog>
 <dialog id="helpDlg" aria-labelledby="hT"><div class="dlg"><h2 id="hT">Shortcuts</h2>
-  <p>Every key has a button. On a phone, tap faces, then tap a person.</p>
+  <p>Every key has a button. On a phone, tap faces, then Add.</p>
   <dl class="keys">
-    <dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>Move selected faces to that pile</dd>
-    <dt><kbd>P</kbd></dt><dd>Search all people</dd>
-    <dt><kbd>N</kbd></dt><dd>Move selected faces to a new person</dd>
+    <dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>Move selected faces to that person</dd>
+    <dt><kbd>A</kbd> / <kbd>P</kbd> / <kbd>N</kbd></dt><dd>Add — Who is this? (search, new person, or track unnamed)</dd>
     <dt><kbd>I</kbd></dt><dd>Ignore the person on the selected faces</dd>
     <dt><kbd>⌫</kbd></dt><dd>Discard the selected crops</dd>
     <dt><kbd>F</kbd></dt><dd>Full snapshot of the focused or selected face</dd>
@@ -615,7 +620,11 @@ const img=(src,fallback)=>`<span class="face"><img src="${esc(src)}" alt="" load
 /* ================= state ================= */
 let view=store.get('faceid.view','sort');if(view==='tools')view='checks';if(!['sort','people','add','history','settings','log','checks'].includes(view))view='sort';
 let persons={},clusters=[],health=null,SUG=.4,lastSeen={},ignoredGroups=null,maxFaces=0;
-let sel=new Set(),lastClick=null,camF='all',openCards=new Set(),newOpen=false,landed=null,recent={},undoStack=[],busy=false;
+let MATCH=.5;
+let likelyNewOnly=store.get('faceid.likelyNewOnly','0')==='1';
+let likelyNewLookback=store.get('faceid.likelyNewLookback','24h');
+if(!['24h','3d','7d'].includes(likelyNewLookback)) likelyNewLookback='24h';
+let sel=new Set(),lastClick=null,camF='all',openCards=new Set(),landed=null,recent={},undoStack=[],busy=false;
 let openRow=null,showAll=false,peopleView=store.get('faceid-b-people','list'),peopleTab='people';
 
 const personImg=(slug,f)=>`data/persons/${enc(slug)}/${enc(f)}`;
@@ -640,8 +649,8 @@ const slugOfGuess=u=>u.guess_top_slug&&persons[u.guess_top_slug]?u.guess_top_slu
 
 /* ================= loading ================= */
 async function loadAll(){
-  const [p,u,h,hist,st]=await Promise.all([api('api/persons'),api('api/unknowns'),api('api/health').catch(()=>null),api('api/history?limit=300').catch(()=>({items:[]})),maxFaces?null:api('api/settings').catch(()=>null)]);
-  persons=p;clusters=u;setHealth(h);if(st)maxFaces=st.max_faces_per_person||0;
+  const [p,u,h,hist,st]=await Promise.all([api('api/persons'),api('api/unknowns'),api('api/health').catch(()=>null),api('api/history?limit=300').catch(()=>({items:[]})),api('api/settings').catch(()=>null)]);
+  persons=p;clusters=u;setHealth(h);if(st){maxFaces=st.max_faces_per_person||0;if(st.thresholds&&typeof st.thresholds.match_threshold==='number')MATCH=st.thresholds.match_threshold;}
   lastSeen={};for(const it of hist.items||[]){if(it.person&&it.person!=='unknown'&&(!lastSeen[it.person]||it.ts>lastSeen[it.person].ts))lastSeen[it.person]={ts:it.ts,cam:it.camera}}
   const ids=new Set(allFaces().map(u=>u.id));sel.forEach(id=>{if(!ids.has(id))sel.delete(id)});
 }
@@ -659,10 +668,9 @@ setInterval(async()=>{ /* keep counts fresh; reload the queue when it changed an
 function render(){
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.view===view?'page':'false'));
   $('#navN').textContent=allFaces().length;
-  document.body.classList.remove('rail-in-view');
   if(view==='sort')renderSort();else{renderSel();({people:renderPeople,add:renderAdd,history:renderHistory,settings:renderSettings,log:renderLog,checks:renderChecks}[view]||renderSort)()}
 }
-function go(v){view=v;store.set('faceid.view',v);sel.clear();newOpen=false;clearTimeout(logTimer);render();scrollTo(0,0)}
+function go(v){view=v;store.set('faceid.view',v);sel.clear();clearTimeout(logTimer);render();scrollTo(0,0)}
 
 /* ================= toast + undo ================= */
 let tt;
@@ -685,6 +693,25 @@ function ask(title,html,yes,danger){
 }
 
 /* ================= sort ================= */
+function lookbackHours(key){
+  return key==='7d'?168:key==='3d'?72:24;
+}
+function isLikelyNewFace(u, matchThr, hours, nowSec){
+  const ts=u.event_ts||u.ts;
+  const tsN=Number(ts);
+  if(ts==null||ts===''||!Number.isFinite(tsN)) return false;
+  if((nowSec-tsN)>hours*3600) return false;
+  const score=u.guess_score;
+  if(score==null||score==='') return true;
+  return Number(score)<Number(matchThr);
+}
+function likelyNewFaces(){
+  const hours=lookbackHours(likelyNewLookback), now=Date.now()/1000;
+  return allFaces().filter(u=>{
+    if(camF!=='all'&&u.camera!==camF) return false;
+    return isLikelyNewFace(u, MATCH, hours, now);
+  }).sort((a,b)=>(b.event_ts||b.ts||0)-(a.event_ts||a.ts||0));
+}
 function cards(){
   const by=new Map();
   for(const u of allFaces()){
@@ -707,10 +734,39 @@ function scanHtml(){
 }
 function renderSort(){
   const n=allFaces().length,cs=cards(),sugg=cs.filter(c=>c.kind==='s'),cams=[...new Set(allFaces().map(u=>u.camera).filter(Boolean))];
+  const ln=likelyNewFaces();
+  const lbLabel=likelyNewLookback;
+  const barCams=cams.length>1?['all',...cams].map(k=>`<button class="chip" data-cam="${esc(k)}" aria-pressed="${camF===k}">${k==='all'?'All cameras':esc(k)}</button>`).join(''):'';
+  const barLikely=`<button class="chip" id="likelyNewOnly" aria-pressed="${likelyNewOnly}">Likely new only</button>
+${likelyNewOnly?`<label class="vh" for="likelyNewLookback">Lookback</label>
+<select id="likelyNewLookback" aria-label="Likely new lookback">
+  <option value="24h" ${lbLabel==='24h'?'selected':''}>24h</option>
+  <option value="3d" ${lbLabel==='3d'?'selected':''}>3d</option>
+  <option value="7d" ${lbLabel==='7d'?'selected':''}>7d</option>
+</select>`:''}`;
+  if(likelyNewOnly){
+    const allLn=ln.length&&ln.every(u=>sel.has(u.id));
+    const lnBody=ln.length?ln.map(tile).join(''):`<p class="lead">No recent below-threshold faces.</p>`;
+    main.innerHTML=`<div class="board"><section aria-label="Likely new faces">
+      <div class="bar"><h1><span>${ln.length}</span> likely new</h1>
+        ${barCams}${barLikely}
+        <span style="flex:1"></span></div>
+      <div class="ln-panel">
+        <div class="ln-meta"><span class="who"><small>LIKELY NEW</small> last ${esc(lbLabel)}</span>
+          <span class="ct">${ln.length} face${ln.length===1?'':'s'} · scroll for all</span></div>
+        <div class="ln-faces">${lnBody}</div>
+        ${ln.length?`<footer class="cft"><button class="sall" id="lnSelAll" aria-pressed="${allLn}">${allLn?'Unselect all':'Select all'}</button></footer>`:''}
+      </div>
+      <div style="margin-top:22px">${scanHtml()}</div>
+    </section></div>`;
+    renderSel();
+    if(bf?.running)setTimeout(pollScan,3000);
+    return;
+  }
   if(!n){main.innerHTML=`<div class="empty"><h2>Table's clear.</h2><p>No faces are waiting. New ones arrive on their own; past events can be pulled in.</p>${scanHtml()}</div>`;renderSel();return}
   main.innerHTML=`<div class="board"><section aria-label="Faces to sort">
     <div class="bar"><h1><span>${n}</span> face${n>1?'s':''} to sort</h1>
-      ${cams.length>1?['all',...cams].map(k=>`<button class="chip" data-cam="${esc(k)}" aria-pressed="${camF===k}">${k==='all'?'All cameras':esc(k)}</button>`).join(''):''}
+      ${barCams}${barLikely}
       <span style="flex:1"></span>
       ${sugg.length?`<button class="b hot" id="applyAll">Apply ${sugg.length} suggestion${sugg.length>1?'s':''}</button>`:''}</div>
     <div class="cards">${cs.map(c=>{
@@ -727,18 +783,8 @@ function renderSort(){
       </article>`}).join('')||'<p>No faces from this camera.</p>'}</div>
     <div style="margin-top:22px">${scanHtml()}</div>
   </section>
-  <aside class="rail" aria-label="People">
-    <div class="rhead ${sel.size?'on':''}" role="status">${sel.size?`<span><b>${sel.size} selected</b> · tap a person</span><button class="clr" id="railClr">Clear</button>`:'<span>People</span><span>key</span>'}</div>
-    ${piles().map((s,i)=>pileHtml(s,i)).join('')}
-    ${Object.keys(persons).length>9?`<button class="b allp" id="allPeople">All ${Object.keys(persons).length} people <kbd>P</kbd></button>`:''}
-    <h2 style="margin-top:8px"><span>Other</span></h2>
-    ${newOpen?`<form class="newp" id="newForm"><label class="vh" for="newName">Name</label><input id="newName" placeholder="Name the new person" autocomplete="off"><button class="b hot">Add</button></form>`
-      :`<button class="pile sys" id="newPile"><span class="ico">＋</span><span><span class="nm">New person</span><span class="mt">${sel.size?`Name ${sel.size} selected`:'Select faces first'}</span></span><span class="key">N</span></button>`}
-    <button class="pile sys" id="unnamedPile"><span class="ico">#</span><span><span class="nm">Track unnamed</span><span class="mt">Someone you don't know yet</span></span><span class="key"></span></button>
-    <button class="pile sys" id="ignPile"><span class="ico">⦸</span><span><span class="nm">Ignore</span><span class="mt">Never notify about them</span></span><span class="key">I</span></button>
-    <button class="pile sys warn" id="discPile"><span class="ico">⌫</span><span><span class="nm">Discard crops</span><span class="mt">Bad cut-outs, no person</span></span><span class="key">⌫</span></button>
-  </aside></div>`;
-  renderSel();watchRail();
+  </div>`;
+  renderSel();
   if(bf?.running)setTimeout(pollScan,3000);
 }
 function pileHtml(s,i){
@@ -748,17 +794,13 @@ function pileHtml(s,i){
   return `<button class="pile ${sel.size?'armed':''}" data-pile="${esc(s)}" aria-label="Move to ${esc(p.name)}, key ${i+1}"${full(s)?` data-tip="${maxFaces} photos — the limit" data-tipsub="new faces replace the photo that least resembles the others"`:''}>
     <span class="fan">${fan}</span><span><span class="nm">${esc(p.name)}</span><span class="mt">${countText(s)}</span></span><span class="key">${i+1}</span></button>`;
 }
-let railIO;
-function watchRail(){railIO?.disconnect();const p=document.querySelector('.rail .pile');if(!p||!('IntersectionObserver' in window))return;
-  railIO=new IntersectionObserver(([e])=>document.body.classList.toggle('rail-in-view',e.isIntersecting),{rootMargin:'-80px 0px -40px 0px'});railIO.observe(p)}
 function renderSel(){
   const el=$('#sel');if(view!=='sort'||!sel.size){el.classList.remove('on');el.innerHTML='';return}
-  el.classList.add('on');const all=Object.keys(persons).length;
+  el.classList.add('on');
   el.innerHTML=`<span class="cnt">${sel.size} selected</span><span class="lbl">Move to</span>
     <span class="avs" style="display:flex;gap:6px">${piles().map((s,i)=>`<button class="av" data-pile="${esc(s)}" data-tip="${esc(pname(s))}" data-tipsub="key ${i+1} · ${persons[s].count} photos" aria-label="Move to ${esc(pname(s))}">${avatar(s)}<i>${i+1}</i></button>`).join('')}</span>
-    ${all>9?`<button class="b" id="selMore">All ${all} people <kbd>P</kbd></button>`:''}
     <span class="div"></span>
-    <button class="b" id="selNew">New <kbd>N</kbd></button>
+    <button class="b hot" id="selAdd">Add <kbd>A</kbd></button>
     <button class="b" id="selSnap" ${sel.size===1?'':'disabled title="Select exactly one face"'}>Snapshot</button>
     <button class="b" id="selIgn">Ignore</button>
     <button class="b" id="selDisc">Discard</button>
@@ -833,14 +875,15 @@ async function applyCards(list){
 let pickIds=null;
 function openPicker(ids){
   ids=new Set(ids&&ids.size?ids:sel);if(!ids.size)return toast('Select faces first — tap them',false);pickIds=ids;
-  const f=faceById([...ids][0]);$('#pkCrop').innerHTML=f?img(unkImg(f.id)):'';$('#pkSub').textContent=`${ids.size} face${ids.size>1?'s':''} · pick a person or type to search`;
+  const f=faceById([...ids][0]);$('#pkCrop').innerHTML=f?img(unkImg(f.id)):'';$('#pkSub').textContent=`${ids.size} face${ids.size>1?'s':''} · pick a person, new name, or track unnamed`;
   $('#pkQ').value='';renderPick();$('#pickDlg').showModal();$('#pkQ').focus();
 }
 function renderPick(){
-  const q=$('#pkQ').value.trim().toLowerCase(),all=peopleList(),list=all.filter(s=>pname(s).toLowerCase().includes(q));
+  const raw=$('#pkQ').value.trim(),q=raw.toLowerCase(),all=peopleList(),list=all.filter(s=>pname(s).toLowerCase().includes(q));
   $('#pkList').innerHTML=list.map((s,i)=>{const k=all.indexOf(s);return `<li><button class="pp ${i===0&&q?'first':''}" data-pick="${esc(s)}" title="${esc(pname(s))}" aria-label="${esc(pname(s))}, ${persons[s].count} photos${k<9?', key '+(k+1):''}"><span class="av2">${avatar(s)}${k<9?`<i>${k+1}</i>`:''}</span><span class="tx"><b>${esc(pname(s))}</b><small>${persons[s].count} photo${persons[s].count===1?'':'s'}</small></span></button></li>`}).join('')
-    ||`<li style="grid-column:1/-1;color:var(--ink-2);padding:8px">Nobody called “${esc(q)}”. Use “New person” to add them.</li>`;
-  $('#pkNew').textContent=q?`New person “${$('#pkQ').value.trim()}”`:'New person…';
+    ||`<li style="grid-column:1/-1;color:var(--ink-2);padding:8px">${q?`Nobody called “${esc(raw)}”. Use New person for an exact name, or Track unnamed for “${esc(raw)}-……”.`:'Type a name to search, create a person, or track unnamed.'}</li>`;
+  $('#pkNew').textContent=raw?`New person “${raw}”`:'New person…';
+  $('#pkTrack').textContent=raw?`Track “${raw}”`:'Track unnamed';
 }
 
 /* snapshot */
@@ -850,7 +893,7 @@ function openSnap(id){
   $('#lbShot').innerHTML=`<img src="${esc(u.full_url||unkImg(u.id))}" alt="" onerror="this.onerror=null;this.src='${esc(unkImg(u.id))}';document.getElementById('lbCap').textContent+=' · full snapshot expired, showing the crop'" style="width:100%;height:100%;object-fit:contain;display:block">`;
   $('#lbCrop').innerHTML=img(unkImg(u.id));$('#lbCap').textContent=`${u.camera||'camera'} · ${when(u.event_ts||u.ts)}${u.guess?` · looks like ${u.guess} (${Math.round((u.guess_score||0)*100)}%)`:''}`;
   const all=peopleList();
-  $('#lbMove').innerHTML='<span class="lbl" style="font-size:14px;color:var(--ink-2);flex:0 0 auto">This is</span><span class="lbavs" id="lbAvs">'+all.map((s,i)=>`<button class="av" data-lbpile="${esc(s)}" data-tip="${esc(pname(s))}" data-tipsub="${i<9?'key '+(i+1)+' · ':''}${persons[s].count} photos" aria-label="This is ${esc(pname(s))}">${avatar(s)}${i<9?`<i>${i+1}</i>`:''}</button>`).join('')+'</span>'+`<button class="b" id="lbMore" style="flex:0 0 auto">Search <kbd>P</kbd></button>`;
+  $('#lbMove').innerHTML='<span class="lbl" style="font-size:14px;color:var(--ink-2);flex:0 0 auto">This is</span><span class="lbavs" id="lbAvs">'+all.map((s,i)=>`<button class="av" data-lbpile="${esc(s)}" data-tip="${esc(pname(s))}" data-tipsub="${i<9?'key '+(i+1)+' · ':''}${persons[s].count} photos" aria-label="This is ${esc(pname(s))}">${avatar(s)}${i<9?`<i>${i+1}</i>`:''}</button>`).join('')+'</span>'+`<button class="b" id="lbMore" style="flex:0 0 auto">Add <kbd>A</kbd></button>`;
   $('#lbDlg').showModal();fitAvs();
 }
 function fitAvs(){const box=$('#lbAvs'),btn=$('#lbMore');if(!box)return;const av=[...box.children];
@@ -1098,12 +1141,25 @@ document.addEventListener('click',async e=>{
   const t=e.target.closest('button,[data-view],a[data-x]');if(!t)return;
   if(t.dataset.view){if(t.dataset.for){enr={name:pname(t.dataset.for),files:[],busy:false,result:null}}go(t.dataset.view);return}
   if(t.dataset.f){const id=t.dataset.f;
-    if(e.shiftKey&&lastClick){const ids=cards().flatMap(c=>c.faces).map(u=>u.id),a=ids.indexOf(lastClick),b=ids.indexOf(id);ids.slice(Math.min(a,b),Math.max(a,b)+1).forEach(x=>sel.add(x))}
+    if(e.shiftKey&&lastClick){const ids=(likelyNewOnly?likelyNewFaces():cards().flatMap(c=>c.faces)).map(u=>u.id),a=ids.indexOf(lastClick),b=ids.indexOf(id);if(a>=0&&b>=0)ids.slice(Math.min(a,b),Math.max(a,b)+1).forEach(x=>sel.add(x))}
     else sel.has(id)?sel.delete(id):sel.add(id);lastClick=id;renderSort();document.querySelector(`[data-f="${CSS.escape(id)}"]`)?.focus();return}
   if(t.dataset.selcard){const c=cards().find(x=>x.key===t.dataset.selcard),all=c.faces.every(u=>sel.has(u.id));c.faces.forEach(u=>all?sel.delete(u.id):sel.add(u.id));renderSort();document.querySelector(`[data-selcard="${CSS.escape(c.key)}"]`)?.focus();return}
   if(t.dataset.expand){const k=t.dataset.expand;openCards.has(k)?openCards.delete(k):openCards.add(k);renderSort();return}
   if(t.dataset.applycard){const c=cards().find(x=>x.key===t.dataset.applycard);return applyCards([c])}
   if(t.dataset.pile){return assign(t.dataset.pile)}
+  if(t.id==='lnSelAll'){
+    const ids=likelyNewFaces().map(u=>u.id);
+    const all=ids.length&&ids.every(id=>sel.has(id));
+    if(all) ids.forEach(id=>sel.delete(id)); else ids.forEach(id=>sel.add(id));
+    renderSort();
+    return;
+  }
+  if(t.id==='likelyNewOnly'){
+    likelyNewOnly=!likelyNewOnly;
+    store.set('faceid.likelyNewOnly',likelyNewOnly?'1':'0');
+    renderSort();
+    return;
+  }
   if(t.dataset.cam){camF=t.dataset.cam;renderSort();return}
   if(t.dataset.snap){return openSnap(t.dataset.snap)}
   if(t.dataset.lbpile){const id=window._snap;$('#lbDlg').close();return assign(t.dataset.lbpile,new Set([id]))}
@@ -1137,18 +1193,18 @@ document.addEventListener('click',async e=>{
   switch(t.id){
     case 'applyAll':return applyCards(cards().filter(c=>c.kind==='s'));
     case 'scanBtn':try{await api('api/backfill',{json:{days:+($('#bfdays')?.value||14)}});toast('Scan started',false)}catch(err){toast(err.message,false)}bf=await api('api/backfill');renderSort();return;
-    case 'newPile':if(!sel.size)return toast('Select faces first — tap them',false);newOpen=true;renderSort();$('#newName').focus();return;
-    case 'selNew':newOpen=true;renderSort();if($('#newName')&&document.body.classList.contains('rail-in-view'))$('#newName').focus();else openPicker(sel);return;
-    case 'unnamedPile':return assign(mintName(''));
-    case 'ignPile':case 'selIgn':return ignoreSel();
-    case 'discPile':case 'selDisc':return discardSel();
+    case 'selAdd':return openPicker(sel);
+    case 'selIgn':return ignoreSel();
+    case 'selDisc':return discardSel();
     case 'selSnap':return openSnap();
-    case 'selClr':case 'railClr':sel.clear();renderSort();return;
-    case 'allPeople':case 'selMore':return openPicker(sel);
+    case 'selClr':sel.clear();renderSort();return;
     case 'lbMore':{const id=window._snap;$('#lbDlg').close();return openPicker(new Set([id]))}
     case 'pkNew':{const ids=pickIds,q=$('#pkQ').value.trim();if(!q){$('#pkQ').focus();return toast('Type the new name in the search field',false)}$('#pickDlg').close();
       if(ids.has('__ignored')){const r=await api('api/ignored/assign',{json:{ids:window._igAssign,person:q}});ignoredGroups=null;await loadAll();renderPeople();return toast(`${r.assigned} face(s) → ${q}`,false)}
       return assign(q,ids)}
+    case 'pkTrack':{const ids=pickIds,q=$('#pkQ').value.trim(),name=mintName(q);$('#pickDlg').close();
+      if(ids.has('__ignored')){const r=await api('api/ignored/assign',{json:{ids:window._igAssign,person:name}});ignoredGroups=null;await loadAll();renderPeople();return toast(`${r.assigned} face(s) → ${name}`,false)}
+      return assign(name,ids)}
     case 'undoBtn':return undo();
     case 'helpBtn':return $('#helpDlg').showModal();
     case 'themeBtn':{const r=document.documentElement,c=r.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');r.dataset.theme=c==='dark'?'light':'dark';store.set('faceid.theme',r.dataset.theme);return}
@@ -1168,7 +1224,6 @@ document.addEventListener('click',async e=>{
   }
 });
 document.addEventListener('submit',async e=>{
-  if(e.target.id==='newForm'){e.preventDefault();const v=$('#newName').value.trim();if(!v)return $('#newName').focus();newOpen=false;return assign(v)}
   if(e.target.id==='renForm'){e.preventDefault();const s=window._renaming,v=$('#renIn').value.trim();if(!v)return $('#renIn').focus();const r=await api(`api/persons/${enc(s)}/rename`,{json:{name:v}});window._renaming=null;persons[s].name=r.name;renderPeople();toast(`Renamed to ${r.name}`,false)}
 });
 document.addEventListener('input',e=>{
@@ -1176,6 +1231,12 @@ document.addEventListener('input',e=>{
   if(t.id==='pkQ'){renderPick();return}
   if(t.id==='pq'){window._pq=t.value;const p=t.selectionStart;renderPeople();const f=$('#pq');f.focus();f.setSelectionRange(p,p);return}
   if(t.id==='nm'){enr.name=t.value;const p=t.selectionStart;renderAdd();const f=$('#nm');f.focus();f.setSelectionRange(p,p);return}
+  if(t.id==='likelyNewLookback'){
+    likelyNewLookback=['24h','3d','7d'].includes(t.value)?t.value:'24h';
+    store.set('faceid.likelyNewLookback',likelyNewLookback);
+    renderSort();
+    return;
+  }
   if(t.dataset.k&&view==='settings'){if(t.type==='range'){const v=$('#v-'+t.dataset.k);if(v)v.textContent=(+t.value).toFixed(2);if(t.dataset.k==='dedupe_threshold')dedupePreview()}}
 });
 document.addEventListener('change',async e=>{
@@ -1188,20 +1249,18 @@ document.addEventListener('change',async e=>{
   if(t.dataset.k&&view==='settings'){setDraft(t);const had=$('.dirty');renderSettings();return}
 });
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&e.target.id==='newName'){newOpen=false;renderSort();return}
   if(e.target.id==='pkQ'&&e.key==='Enter'){e.preventDefault();const b=$('#pkList [data-pick]');if(b&&$('#pkQ').value.trim())b.click();else if($('#pkQ').value.trim())$('#pkNew').click();return}
   if(e.target.id==='pkQ'&&e.key==='ArrowDown'){e.preventDefault();$('#pkList [data-pick]')?.focus();return}
   if(e.target.closest?.('#lbDlg')&&window._snap&&/^[1-9]$/.test(e.key)){e.preventDefault();const s=piles()[+e.key-1];if(s){const id=window._snap;$('#lbDlg').close();assign(s,new Set([id]))}return}
-  if(e.target.closest?.('#lbDlg')&&window._snap&&e.key.toLowerCase()==='p'){e.preventDefault();const id=window._snap;$('#lbDlg').close();openPicker(new Set([id]));return}
+  if(e.target.closest?.('#lbDlg')&&window._snap&&'apn'.includes(e.key.toLowerCase())){e.preventDefault();const id=window._snap;$('#lbDlg').close();openPicker(new Set([id]));return}
   if(e.target.closest?.('input,select,textarea,dialog[open]')||e.metaKey||e.ctrlKey||e.altKey)return;
   const k=e.key.toLowerCase();
   if(k==='?')return $('#helpDlg').showModal();
   if(k==='z')return undo();
   if(view!=='sort')return;
-  if(k==='escape'){sel.clear();newOpen=false;renderSort();return}
+  if(k==='escape'){sel.clear();renderSort();return}
   if(/^[1-9]$/.test(k)){const s=piles()[+k-1];if(s)assign(s);return}
-  if(k==='p'){e.preventDefault();return openPicker(sel)}
-  if(k==='n'){if(!sel.size)return toast('Select faces first — tap them',false);e.preventDefault();newOpen=true;renderSort();$('#newName')?.focus();return}
+  if(k==='a'||k==='p'||k==='n'){e.preventDefault();return openPicker(sel)}
   if(k==='i')return ignoreSel();
   if(k==='backspace'||k==='delete'){e.preventDefault();return discardSel()}
   if(k==='f'){const a=document.activeElement;return openSnap(a?.dataset.f||a?.dataset.snap)}

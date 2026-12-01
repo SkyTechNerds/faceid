@@ -3,6 +3,15 @@
 All notable changes to FaceID. The Home Assistant app shows this file in the
 update dialog; standalone users can watch GitHub releases.
 
+## Unreleased
+
+- **Sort: Likely new filter.** Recent faces below the live match threshold get a
+  **Likely new only** chip on the Sort board. With the chip on, FaceID shows a full
+  scrollable grid of those faces (24h / 3d / 7d lookback) so guests and other new
+  people are easy to name without digging through Suggested / Maybe groups. Weak
+  looks-like scores still appear under those groups when the filter is off (dual
+  membership). Prefs: `localStorage` `faceid.likelyNewOnly`, `faceid.likelyNewLookback`.
+
 ## 0.30.3 — 2026-11-29
 
 - **Fix: the recording fallback never retried when the clip was not ready yet.** Frigate
