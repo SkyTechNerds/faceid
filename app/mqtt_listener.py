@@ -165,9 +165,25 @@ class EventProcessor:
             else:
                 log.info("go2rtc reachable (%dx%d) — 'live_hires_fallback' would work here", w, h)
         elif self.live_hires:
-            log.warning("Live hi-res fallback is on, but go2rtc at %s did not answer — "
-                        "recognition falls back to the recording at the end of an event",
-                        self.frigate.go2rtc)
+            status = getattr(self.frigate, "go2rtc_status", None)
+            if status == 200:
+                # go2rtc ist erreichbar und authentifiziert, lieferte in diesem Moment nur
+                # keinen dekodierbaren Frame (Anfrage zwischen zwei Keyframes). Das ist
+                # voruebergehend und kein Einrichtungsfehler — nicht go2rtc anlasten.
+                log.info("go2rtc at %s is reachable (HTTP 200) but had no frame just now — "
+                         "transient, the live hi-res fallback should work on the next event",
+                         self.frigate.go2rtc)
+            elif status is not None:
+                # Eigene Zeile: go2rtc ist da, sagt aber nein. Ein 401/403 heisst falsche oder
+                # fehlende Anmeldung, ein 404 meist ein Kameraname, den go2rtc nicht kennt.
+                hint = ("check go2rtc_user/go2rtc_password" if status in (401, 403)
+                        else "recognition falls back to the recording at the end of an event")
+                log.warning("Live hi-res fallback is on, but go2rtc at %s answered HTTP %s — %s",
+                            self.frigate.go2rtc, status, hint)
+            else:
+                log.warning("Live hi-res fallback is on, but go2rtc at %s did not answer — "
+                            "recognition falls back to the recording at the end of an event",
+                            self.frigate.go2rtc)
         if self.poll_interval > 0:
             threading.Thread(target=self._poller, daemon=True, name="faceid-poller").start()
 
@@ -572,14 +588,19 @@ class EventProcessor:
             # "kein Gesicht" zu verbuchen verwirft ein Ereignis wegen einer Datei,
             # die es Sekunden spaeter gibt — gemessen rund jeder vierte Scan.
             tries = st.get("clip_retries", 0) + 1
-            st["clip_retries"] = tries
             if tries <= self.clip_retries_max:
-                st["clip_tried"] = False               # erneut einreihen erlauben
+                # Reihenfolge zaehlt: der Finalizer liest st aus einem anderen Thread.
+                # Erst den Zeitpunkt, dann den Zaehler, zuletzt das Einreihen wieder
+                # erlauben — so sieht er nie einen Zaehler oder "darf einreihen" mit
+                # fehlendem oder altem (abgelaufenem) Zeitpunkt.
                 st["clip_retry_after"] = time.time() + self.clip_retry_secs
+                st["clip_retries"] = tries
+                st["clip_tried"] = False               # erneut einreihen erlauben
                 log.info("event %s (%s): recording not ready yet, retry %d/%d in %ds",
                          eid, st["camera"], tries, self.clip_retries_max,
                          int(self.clip_retry_secs))
             else:
+                st["clip_retries"] = tries
                 log.info("event %s (%s): recording still not available after %d tries",
                          eid, st["camera"], tries)
             return
@@ -621,6 +642,12 @@ class EventProcessor:
                         continue
                     except queue.Full:
                         log.info("event %s: clip queue full, skipping the recording scan", eid)
+                # Ein Wiederholversuch steht aus (Clip war noch nicht abrufbar): das
+                # Ereignis bis dahin behalten. Ohne diese Zeile verwarf der naechste
+                # Durchlauf es nach 5 s, und der Versuch in 10 s lief nie.
+                if (st.get("clip_retries") and not st.get("clip_tried")
+                        and now < st.get("clip_retry_after", float("inf")) and not expired):
+                    continue
                 if st.get("clip_pending"):
                     if now - st.get("clip_since", now) < 300:
                         continue      # laeuft noch
