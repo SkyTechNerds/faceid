@@ -1,5 +1,6 @@
 """Unknown queue cache + flat /api/unknowns?cluster=0 (Sort initial-load)."""
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -62,6 +63,7 @@ class UnknownCacheTests(unittest.TestCase):
 
     def test_second_unknowns_ui_does_not_re_glob(self):
         self.assertIsNotNone(self.gal.save_unknown(self.crop, _emb(1), {"camera": "a"}))
+        time.sleep(0.002)
         self.assertIsNotNone(self.gal.save_unknown(self.crop, _emb(2), {"camera": "b"}))
         first = self.gal.unknowns_ui()
         self.assertEqual(len(first), 2)
@@ -82,6 +84,7 @@ class UnknownCacheTests(unittest.TestCase):
         app, gal = _app(Path(self.tmp.name) / "api")
         crop = np.full((64, 64, 3), 90, dtype=np.uint8)
         self.assertIsNotNone(gal.save_unknown(crop, _emb(4), {"camera": "gate"}))
+        time.sleep(0.002)  # uid is ms-based; avoid overwrite
         self.assertIsNotNone(gal.save_unknown(crop, _emb(5), {"camera": "gate"}))
         unknowns = _route(app, "/api/unknowns")
         with patch("sklearn.cluster.DBSCAN", side_effect=AssertionError("DBSCAN")):
@@ -97,6 +100,7 @@ class UnknownCacheTests(unittest.TestCase):
         app, gal = _app(Path(self.tmp.name) / "api2")
         crop = np.full((64, 64, 3), 40, dtype=np.uint8)
         gal.save_unknown(crop, _emb(6), {"camera": "x"})
+        time.sleep(0.002)
         gal.save_unknown(crop, _emb(7), {"camera": "x"})
         unknowns = _route(app, "/api/unknowns")
         import json
