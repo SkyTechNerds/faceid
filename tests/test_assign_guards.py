@@ -94,3 +94,18 @@ class AssignGuardTests(unittest.TestCase):
         r = self.assign(self.Body(ids=[uid], person=slug))
         self.assertEqual(r["assigned"], 1)
         self.assertEqual(r["slug"], slug)
+
+    def test_successful_assign_does_not_block_on_full_guess_refresh(self):
+        # Large queues make refresh_guesses take minutes; All-to must return after
+        # the assign and schedule the rematch in the background.
+        import numpy as np
+        calls = []
+        self.gallery.request_refresh_guesses = lambda *a, **k: calls.append("request")
+        self.gallery.refresh_guesses = lambda *a, **k: calls.append("sync")
+        slug = self.gallery.create_person("Juli")
+        emb = np.ones(512, dtype=np.float32) / np.sqrt(512)
+        crop = np.full((80, 80, 3), 127, dtype=np.uint8)
+        uid = self.gallery.save_unknown(crop, emb, {"camera": "entrance"})
+        r = self.assign(self.Body(ids=[uid], person=slug))
+        self.assertEqual(r["assigned"], 1)
+        self.assertEqual(calls, ["request"])

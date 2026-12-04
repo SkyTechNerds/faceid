@@ -79,12 +79,75 @@ class Gallery:
         self._ign_emb = np.zeros((0, 512), dtype=np.float32)
         self._ign_ids: list[str] = []
         self._ign_groups: list[str] = []
+        # Unknown queue meta+embeddings (Sort /api/unknowns). None = not hydrated.
+        self._unknown_cache: dict[str, dict] | None = None
+        self._unknown_gen = 0
+        self._cluster_cache_key = None  # (gen, eps, n)
+        self._cluster_cache = None
         self.reload()
 
     # ---------- Laden / Speichern ----------
 
+    def _invalidate_unknown_cache(self):
+        """Drop hydrated unknowns + DBSCAN result (next read rebuilds from disk)."""
+        self._unknown_cache = None
+        self._unknown_gen += 1
+        self._cluster_cache_key = None
+        self._cluster_cache = None
+
+    def _bump_unknown_membership(self):
+        """Queue membership changed — keep meta cache, drop cluster labels."""
+        self._unknown_gen += 1
+        self._cluster_cache_key = None
+        self._cluster_cache = None
+
+    def _ensure_unknown_cache_locked(self):
+        """Hydrate unknown meta+embeddings once. Caller must hold ``self._lock``."""
+        if self._unknown_cache is not None:
+            return
+        cache: dict[str, dict] = {}
+        for jf in sorted(self.unknown_dir.glob("*.json"), reverse=True):
+            try:
+                m = json.loads(jf.read_text())
+            except (json.JSONDecodeError, OSError):
+                continue
+            emb = m.get("embedding")
+            if emb is None:
+                continue
+            try:
+                arr = np.array(emb, dtype=np.float32)
+            except (TypeError, ValueError):
+                continue
+            row = {k: v for k, v in m.items() if k != "embedding"}
+            row["id"] = jf.stem
+            row["has_full"] = (self.unknown_dir / f"{jf.stem}_full.jpg").exists()
+            row["embedding"] = arr
+            cache[jf.stem] = row
+        self._unknown_cache = cache
+
+    def _unknown_cache_put_locked(self, uid: str, meta: dict, embedding: np.ndarray,
+                                  has_full: bool):
+        """Insert/update one unknown in the cache if hydrated."""
+        if self._unknown_cache is None:
+            return
+        row = {k: v for k, v in meta.items() if k != "embedding"}
+        row["id"] = uid
+        row["has_full"] = bool(has_full)
+        row["embedding"] = np.array(embedding, dtype=np.float32, copy=True)
+        self._unknown_cache[uid] = row
+        self._bump_unknown_membership()
+
+    def _unknown_cache_drop_locked(self, uid: str):
+        if self._unknown_cache is not None:
+            self._unknown_cache.pop(uid, None)
+        self._bump_unknown_membership()
+
+    def _unknown_ui_row(self, entry: dict) -> dict:
+        return {k: v for k, v in entry.items() if k != "embedding"}
+
     def reload(self):
         with self._lock:
+            self._invalidate_unknown_cache()
             self._cache = {}
             for pdir in sorted(self.persons_dir.iterdir()):
                 if not pdir.is_dir():
@@ -323,11 +386,13 @@ class Gallery:
             while (self.unknown_dir / f"{uid}.json").exists():
                 uid += "x"
             (td / fname).rename(self.unknown_dir / f"{uid}.jpg")
-            (self.unknown_dir / f"{uid}.json").write_text(json.dumps(
-                {"camera": src.get("camera") or "", "event_id": "", "removed_from": entry["name"],
-                 "ts": time.time(), **({"event_ts": src["event_ts"]} if src.get("event_ts") else {}),
-                 "embedding": rec["embedding"]}, ensure_ascii=False))
+            meta = {"camera": src.get("camera") or "", "event_id": "", "removed_from": entry["name"],
+                    "ts": time.time(), **({"event_ts": src["event_ts"]} if src.get("event_ts") else {}),
+                    "embedding": rec["embedding"]}
+            (self.unknown_dir / f"{uid}.json").write_text(json.dumps(meta, ensure_ascii=False))
             log_f.write_text(json.dumps([e for e in log if e["file"] != fname], ensure_ascii=False))
+            self._unknown_cache_put_locked(
+                uid, meta, np.array(rec["embedding"], dtype=np.float32), has_full=False)
             return True
 
     def delete_trimmed(self, slug: str, fname: str):
@@ -845,13 +910,16 @@ class Gallery:
             while (self.unknown_dir / f"{uid}.json").exists():
                 uid += "x"
             (self.persons_dir / slug / fname).rename(self.unknown_dir / f"{uid}.jpg")
-            (self.unknown_dir / f"{uid}.json").write_text(json.dumps(
-                {"camera": src.get("camera") or "", "event_id": "", "removed_from": entry["name"],
-                 "ts": time.time(), **({"event_ts": src["event_ts"]} if src.get("event_ts") else {}),
-                 "embedding": [round(float(v), 6) for v in emb]}, ensure_ascii=False))
+            emb_list = [round(float(v), 6) for v in emb]
+            meta = {"camera": src.get("camera") or "", "event_id": "", "removed_from": entry["name"],
+                    "ts": time.time(), **({"event_ts": src["event_ts"]} if src.get("event_ts") else {}),
+                    "embedding": emb_list}
+            (self.unknown_dir / f"{uid}.json").write_text(json.dumps(meta, ensure_ascii=False))
             entry["files"].pop(idx)
             entry["emb"] = np.delete(entry["emb"], idx, axis=0)
             self._persist(slug)
+            self._unknown_cache_put_locked(
+                uid, meta, np.array(emb, dtype=np.float32), has_full=False)
             return True
 
     def delete_person(self, slug: str):
@@ -957,6 +1025,7 @@ class Gallery:
             self._ign_emb = np.vstack([self._ign_emb, np.array(meta["embedding"], dtype=np.float32)[None, :]])
             self._ign_ids.append(iid)
             self._ign_groups.append(grp)
+            self._unknown_cache_drop_locked(uid)
             return True
 
     def ignore_person(self, slug: str) -> int:
@@ -1077,6 +1146,8 @@ class Gallery:
             (self.unknown_dir / f"{uid}.json").write_text(json.dumps(meta, ensure_ascii=False))
             jf.unlink()
             self._drop_ignored(iid)
+            self._unknown_cache_put_locked(
+                uid, meta, np.array(meta["embedding"], dtype=np.float32), has_full=False)
             return True
 
     def delete_ignored(self, iid: str):
@@ -1099,13 +1170,10 @@ class Gallery:
         """Unbekanntes Gesicht ablegen; sehr ähnliche jüngste Unknowns werden übersprungen."""
         with self._lock:
             now = time.time()
-            for jf in self.unknown_dir.glob("*.json"):
-                try:
-                    m = json.loads(jf.read_text())
-                except (json.JSONDecodeError, OSError):
-                    continue
+            self._ensure_unknown_cache_locked()
+            for m in self._unknown_cache.values():
                 if now - m.get("ts", 0) < 3600:
-                    sim = float(np.dot(np.array(m["embedding"], dtype=np.float32), embedding))
+                    sim = float(np.dot(m["embedding"], embedding))
                     if sim > dedupe_sim:
                         return None
             uid = f"u{int(now * 1000)}"
@@ -1114,25 +1182,45 @@ class Gallery:
                 cv2.imwrite(str(self.unknown_dir / f"{uid}_full.jpg"), full_bgr, [cv2.IMWRITE_JPEG_QUALITY, 85])
             meta = dict(meta, ts=now, embedding=[round(float(v), 6) for v in embedding])
             (self.unknown_dir / f"{uid}.json").write_text(json.dumps(meta, ensure_ascii=False))
+            self._unknown_cache_put_locked(uid, meta, embedding, has_full=full_bgr is not None)
             return uid
 
     def unknowns(self):
-        out = []
-        for jf in sorted(self.unknown_dir.glob("*.json"), reverse=True):
-            try:
-                m = json.loads(jf.read_text())
-            except (json.JSONDecodeError, OSError):
-                continue
-            out.append({"id": jf.stem, **{k: v for k, v in m.items() if k != "embedding"},
-                        "has_full": (self.unknown_dir / f"{jf.stem}_full.jpg").exists(),
-                        "embedding": np.array(m["embedding"], dtype=np.float32)})
-        return out
+        with self._lock:
+            self._ensure_unknown_cache_locked()
+            out = []
+            for uid in sorted(self._unknown_cache.keys(), reverse=True):
+                it = self._unknown_cache[uid]
+                row = self._unknown_ui_row(it)
+                row["embedding"] = it["embedding"]
+                out.append(row)
+            return out
+
+    def unknowns_ui(self):
+        """Sort-board rows: UI fields only, no embeddings, no DBSCAN."""
+        with self._lock:
+            self._ensure_unknown_cache_locked()
+            return [self._unknown_ui_row(self._unknown_cache[uid])
+                    for uid in sorted(self._unknown_cache.keys(), reverse=True)]
 
     def unknown_clusters(self, eps: float = 0.45):
         """Unknowns per DBSCAN über Cosine-Distanz gruppieren (der Immich-Trick)."""
-        items = self.unknowns()
-        if not items:
-            return []
+        with self._lock:
+            self._ensure_unknown_cache_locked()
+            n = len(self._unknown_cache)
+            key = (self._unknown_gen, float(eps), n)
+            if self._cluster_cache_key == key and self._cluster_cache is not None:
+                return [[dict(u) for u in c] for c in self._cluster_cache]
+            if not n:
+                self._cluster_cache_key = key
+                self._cluster_cache = []
+                return []
+            items = []
+            for uid in sorted(self._unknown_cache.keys(), reverse=True):
+                it = self._unknown_cache[uid]
+                row = self._unknown_ui_row(it)
+                row["embedding"] = it["embedding"]
+                items.append(row)
         from sklearn.cluster import DBSCAN
 
         X = np.stack([it["embedding"] for it in items])
@@ -1141,7 +1229,12 @@ class Gallery:
         for it, lb in zip(items, labels):
             it.pop("embedding")
             clusters.setdefault(int(lb), []).append(it)
-        return sorted(clusters.values(), key=len, reverse=True)
+        result = sorted(clusters.values(), key=len, reverse=True)
+        with self._lock:
+            if (self._unknown_gen, float(eps), len(self._unknown_cache or {})) == key:
+                self._cluster_cache_key = key
+                self._cluster_cache = result
+        return [[dict(u) for u in c] for c in result]
 
     def assign_unknown(self, uid: str, slug: str):
         jf = self.unknown_dir / f"{uid}.json"
@@ -1156,6 +1249,8 @@ class Gallery:
         jf.unlink()
         img_f.unlink()
         (self.unknown_dir / f"{uid}_full.jpg").unlink(missing_ok=True)
+        with self._lock:
+            self._unknown_cache_drop_locked(uid)
         return True
 
     def refresh_guesses(self):
@@ -1224,12 +1319,28 @@ class Gallery:
                     continue
                 os.replace(tmp, jf)
                 changed = True
+                with self._lock:
+                    if self._unknown_cache is not None and jf.stem in self._unknown_cache:
+                        entry = self._unknown_cache[jf.stem]
+                        entry["guess"] = m.get("guess")
+                        entry["guess_score"] = m.get("guess_score")
+                        if slug and top_photo:
+                            entry["guess_top_photo"] = top_photo
+                            entry["guess_top_slug"] = slug
+                        else:
+                            entry.pop("guess_top_photo", None)
+                            entry.pop("guess_top_slug", None)
             except OSError:
                 # Nichts halb Geschriebenes zuruecklassen, auch nicht als Muell.
                 tmp.unlink(missing_ok=True)
                 raise
         if changed:
             self._fsync_unknown_dir()
+            with self._lock:
+                # Bump gen so an in-flight DBSCAN cannot re-cache pre-refresh guesses.
+                self._unknown_gen += 1
+                self._cluster_cache_key = None
+                self._cluster_cache = None
 
     def _fsync_unknown_dir(self):
         """Einmal je Durchlauf, nicht je Datei: erst damit ist der Namenstausch
@@ -1298,3 +1409,5 @@ class Gallery:
         (self.unknown_dir / f"{uid}.json").unlink(missing_ok=True)
         (self.unknown_dir / f"{uid}.jpg").unlink(missing_ok=True)
         (self.unknown_dir / f"{uid}_full.jpg").unlink(missing_ok=True)
+        with self._lock:
+            self._unknown_cache_drop_locked(uid)

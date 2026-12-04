@@ -206,7 +206,7 @@ def build_app(cfg, engine, gallery, processor, data_dir: Path, static_dir: Path)
         """Beiseitegelegtes Foto zurueck ins Sortieren (Undo einer Zuordnung bei voller Person)."""
         ok = gallery.unassign_trimmed(slug, fname)
         if ok:
-            gallery.refresh_guesses()
+            gallery.request_refresh_guesses()
         return {"ok": ok}
 
     @app.delete("/api/persons/{slug}/trimmed/{fname}")
@@ -241,7 +241,7 @@ def build_app(cfg, engine, gallery, processor, data_dir: Path, static_dir: Path)
     def unassign_face(slug: str, fname: str):
         ok = gallery.unassign_face(slug, fname)
         if ok:
-            gallery.refresh_guesses()
+            gallery.request_refresh_guesses()
         return {"ok": ok}
 
     @app.post("/api/persons/{slug}/ignore")
@@ -249,7 +249,7 @@ def build_app(cfg, engine, gallery, processor, data_dir: Path, static_dir: Path)
         """Person komplett auf die Ignore-Liste setzen (alle Bilder werden Negativ-Anker)."""
         n = gallery.ignore_person(slug)
         if n:
-            gallery.refresh_guesses()
+            gallery.request_refresh_guesses()
         return {"ignored_faces": n}
 
     @app.post("/api/persons/{slug}/photos")
@@ -300,16 +300,28 @@ def build_app(cfg, engine, gallery, processor, data_dir: Path, static_dir: Path)
         return {"added": added, "skipped": skipped}
 
     @app.get("/api/unknowns")
-    def unknowns():
-        clusters = gallery.unknown_clusters(eps=float(cfg["faceid"].get("cluster_eps", 0.45)))
+    def unknowns(cluster: int = 1):
+        """Unknown queue for review UIs.
+
+        ``cluster=1`` (default): DBSCAN groups for classic.html.
+        ``cluster=0``: flat list without DBSCAN — Sort board regroups by guess client-side.
+        """
         frigate_url = _frigate_url(cfg)
+
+        def _attach_full(u: dict) -> dict:
+            if u.pop("has_full", False):
+                u["full_url"] = f"data/unknowns/{u['id']}_full.jpg"
+            elif frigate_url and u.get("event_id"):
+                # Backfill-Bestand: Vollbild live aus Frigate (solange Event-Retention reicht)
+                u["full_url"] = f"{frigate_url}/api/events/{u['event_id']}/snapshot.jpg"
+            return u
+
+        if int(cluster) == 0:
+            return JSONResponse([_attach_full(u) for u in gallery.unknowns_ui()])
+        clusters = gallery.unknown_clusters(eps=float(cfg["faceid"].get("cluster_eps", 0.45)))
         for c in clusters:
             for u in c:
-                if u.pop("has_full", False):
-                    u["full_url"] = f"data/unknowns/{u['id']}_full.jpg"
-                elif frigate_url and u.get("event_id"):
-                    # Backfill-Bestand: Vollbild live aus Frigate (solange Event-Retention reicht)
-                    u["full_url"] = f"{frigate_url}/api/events/{u['event_id']}/snapshot.jpg"
+                _attach_full(u)
         return JSONResponse(clusters)
 
     @app.post("/api/unknowns/assign")
@@ -348,7 +360,10 @@ def build_app(cfg, engine, gallery, processor, data_dir: Path, static_dir: Path)
                 gallery.delete_person(slug)
                 raise HTTPException(409, f"no face was assigned — {name} was not created")
             raise HTTPException(409, "no face was assigned — the queue may have changed")
-        gallery.refresh_guesses()
+        # Do not block the HTTP thread on a full-queue rematch. With ~10k unknowns
+        # refresh_guesses takes ~1–2 minutes and All-to / assign look dead behind
+        # NPM/browser timeouts; the Sort board already drops assigned ids from cache.
+        gallery.request_refresh_guesses()
         return {"assigned": n, "slug": slug}
 
     @app.post("/api/unknowns/auto_assign")
@@ -362,7 +377,7 @@ def build_app(cfg, engine, gallery, processor, data_dir: Path, static_dir: Path)
                 assigned[name] = assigned.get(name, 0) + 1
                 if getattr(processor.frigate, "enabled", True) and it.get("event_id"):
                     processor.frigate.set_sub_label(it["event_id"], name, score)
-        gallery.refresh_guesses()
+        gallery.request_refresh_guesses()
         return {"assigned": assigned, "total": sum(assigned.values())}
 
     @app.post("/api/unknowns/ignore")
@@ -390,7 +405,7 @@ def build_app(cfg, engine, gallery, processor, data_dir: Path, static_dir: Path)
         slug = body.person if body.person in persons_now else gallery.create_person(body.person)
         n = gallery.assign_ignored(body.ids, slug)
         if n:
-            gallery.refresh_guesses()
+            gallery.request_refresh_guesses()
         return {"assigned": n, "slug": slug}
 
     @app.get("/api/ignored")
@@ -400,7 +415,8 @@ def build_app(cfg, engine, gallery, processor, data_dir: Path, static_dir: Path)
     @app.post("/api/ignored/restore")
     def restore_ignored(body: AssignBody):
         n = sum(1 for iid in body.ids if gallery.restore_ignored(iid))
-        gallery.refresh_guesses()
+        if n:
+            gallery.request_refresh_guesses()
         return {"restored": n}
 
     @app.post("/api/ignored/delete")
