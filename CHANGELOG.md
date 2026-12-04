@@ -5,6 +5,13 @@ update dialog; standalone users can watch GitHub releases.
 
 ## Unreleased
 
+- **Fix: All-to / assign no longer waits on a full-queue rematch.** With ~10k unknowns,
+  synchronous `refresh_guesses` after assign took ~1–2 minutes, so Sort “All to …” looked
+  dead behind proxy timeouts. Assign, auto-assign, unassign, ignore, and restore now
+  schedule `request_refresh_guesses` in the background; the Sort board already drops
+  assigned ids from the unknown cache. The All-to toast also notes when faces were set
+  aside because the person is at the photo limit.
+
 - **Sort: faster initial load with large unknown queues.** The Sort board now loads
   `GET /api/unknowns?cluster=0` (flat list, no DBSCAN). Unknown metas stay in an
   in-memory cache between requests so hard refresh no longer re-reads every JSON and

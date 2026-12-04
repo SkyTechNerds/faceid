@@ -826,12 +826,13 @@ function discardSel(ids=sel){
     await api('api/unknowns/discard',{json:{ids,person:'-'}});await loadAll();render()},()=>{clusters=keep;render()});
 }
 async function applyCards(list){
-  if(busy)return;busy=true;let n=0;const undos=[];
-  try{for(const c of list){const b=snapPerson(c.guess);const r=await api('api/unknowns/assign',{json:{ids:c.faces.map(u=>u.id),person:c.guess}});n+=r.assigned;
-      persons=await api('api/persons');const d=diffPerson(c.guess,b);undos.push(d.undo);
-      recent[c.guess]=[...d.shown.reverse(),...(recent[c.guess]||[])].slice(0,3)}
+  if(busy)return;busy=true;let n=0,swapped=0;const undos=[];
+  try{for(const c of list){if(!c)continue;const slug=c.guess,b=snapPerson(slug);const r=await api('api/unknowns/assign',{json:{ids:c.faces.map(u=>u.id),person:slug}});n+=r.assigned;
+      persons=await api('api/persons');const d=diffPerson(r.slug||slug,b);undos.push(d.undo);swapped+=d.pushedOut.length+d.parked.length;
+      recent[r.slug||slug]=[...d.shown.reverse(),...(recent[r.slug||slug]||[])].slice(0,3)}
     pushUndo(async()=>{for(const u of undos.reverse())await u()});
-    sel.clear();await loadAll();render();toast(`${n} faces sorted into ${list.length} pile${list.length>1?'s':''}`);
+    sel.clear();await loadAll();render();
+    toast(`${n} faces sorted into ${list.length} pile${list.length>1?'s':''}`+(swapped?` · ${swapped} set aside (person at photo limit or similar)`:''));
   }catch(e){toast(e.message,false);await loadAll();render()}finally{busy=false}
 }
 

@@ -1007,6 +1007,7 @@
     [/^(\d+) faces? back in sorting$/i,(_,n)=>`Возвращено в сортировку: ${n}`],
     [/^(\d+) ignored face\(s\) · pick who they are$/i,(_,n)=>`Игнорируемых фото: ${n}. Выберите человека.`],
     [/^(\d+) faces sorted into (\d+) piles?$/i,(_,n,p)=>`Распределено лиц: ${n}, групп: ${p}`],
+    [/^(\d+) faces sorted into (\d+) piles? · (\d+) set aside \(person at photo limit or similar\)$/i,(_,n,p,s)=>`Распределено лиц: ${n}, групп: ${p}; отложено: ${s} (лимит фото или похожие)`],
     [/^(\d+) faces? → (.+) · still (\d+): (\d+) similar photos? set aside to keep angles varied$/i,(_,n,name,total,s)=>`Назначено лиц: ${n} → ${name}. Сохранено эталонов: ${total}; похожих фото отложено: ${s}.`],
     [/^(\d+) faces? → (.+) · (\d+) set aside$/i,(_,n,name,s)=>`Назначено лиц: ${n} → ${name}; отложено: ${s}`],
     [/^(\d+) faces in the photo and no reference for this person yet — crop it to one face first$/i,(_,n)=>`На фото ${n} лиц, но эталонов человека пока нет. Сначала обрежьте фото до одного лица.`],
